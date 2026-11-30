@@ -10,13 +10,33 @@
     <div id="app" class="radar-shell">
       <header class="topbar">
         <div class="topbar-left">
-          <div class="brand-dot" aria-hidden="true"></div>
-          <select id="project-select" class="project-select" aria-label="Project"></select>
-          <select id="session-select" class="session-select" aria-label="Session"></select>
+          <span class="brand-logo" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
+              <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
+              <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
+              <circle cx="17.5" cy="17.5" r="3.5"></circle>
+            </svg>
+          </span>
+          <div class="selector-group">
+            <select id="project-select" class="project-select" aria-label="Project"></select>
+            <span class="selector-sep">/</span>
+            <select id="session-select" class="session-select" aria-label="Session"></select>
+          </div>
         </div>
         <div class="topbar-actions">
-          <button id="open-path-btn" class="icon-btn" title="Open another project folder">+</button>
-          <button id="refresh-btn" class="icon-btn" title="Refresh workspaces">↻</button>
+          <button id="open-path-btn" class="icon-btn" title="Open project path" aria-label="Open project path">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="12" y1="5" x2="12" y2="19"></line>
+              <line x1="5" y1="12" x2="19" y2="12"></line>
+            </svg>
+          </button>
+          <button id="refresh-btn" class="icon-btn" title="Refresh workspaces" aria-label="Refresh workspaces">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="23 4 23 10 17 10"></polyline>
+              <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+            </svg>
+          </button>
         </div>
       </header>
 
@@ -51,19 +71,28 @@
         </section>
 
         <section id="workspaces-section" class="section hidden">
+          <div class="section-head">
+            <h3>Workspaces</h3>
+            <span id="workspaces-summary" class="badge badge-muted">0</span>
+          </div>
           <div id="workspaces-list" class="workspaces-list"></div>
         </section>
 
         <section id="tasks-section" class="section hidden">
           <div class="section-head">
-            <h3>Done / Doing / Next</h3>
+            <h3>Progress Kanban</h3>
             <span id="tasks-summary" class="badge badge-muted">0/0</span>
           </div>
-          <div id="tasks-list" class="tasks-list"></div>
+          <div id="kanban-board" class="kanban-board"></div>
           <form id="add-task-form" class="add-task-form">
             <input id="task-title-input" type="text" placeholder="Add task or next step..." required />
             <select id="task-ws-select" aria-label="Workspace">
               <option value="">Any workspace</option>
+            </select>
+            <select id="task-status-select" aria-label="Status">
+              <option value="todo">Next</option>
+              <option value="in_progress">Doing</option>
+              <option value="done">Done</option>
             </select>
             <button type="submit" class="primary-btn">Add</button>
           </form>

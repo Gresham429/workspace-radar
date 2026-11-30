@@ -120,3 +120,83 @@ test('registers running session on PreInvocation and infers git root when worksp
     fs.rmSync(dataDir, { recursive: true, force: true });
   }
 });
+
+test('auto-syncs tasks and focus from update_steps, update_focus, and TodoWrite hooks', () => {
+  const root = makeTempDir('workspace-radar-steps-');
+  const dataDir = makeTempDir('workspace-radar-steps-data-');
+  try {
+    fs.mkdirSync(path.join(root, 'figures'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'sections'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'figures/fig1.py'), 'print(1)\n');
+    fs.writeFileSync(path.join(root, 'sections/intro.tex'), '\\section{Intro}\n');
+
+    const focusRes = handleHookEvent(
+      {
+        conversationId: 'conv-steps',
+        workspacePaths: [root],
+        hookEventName: 'PostToolUse',
+        toolCall: {
+          name: 'update_focus',
+          args: { focus: 'Polishing figures and intro section' },
+        },
+      },
+      dataDir,
+    );
+    assert.equal(focusRes.handled, true);
+    assert.equal(focusRes.focusUpdated, true);
+
+    const stepsRes = handleHookEvent(
+      {
+        conversationId: 'conv-steps',
+        workspacePaths: [root],
+        hookEventName: 'PostToolUse',
+        toolCall: {
+          name: 'update_steps',
+          args: {
+            steps: [
+              { title: 'Regenerate figures for evaluation', status: 'done' },
+              { title: 'Tighten sections/intro draft', status: 'in_progress' },
+              { title: 'Compile final PDF', status: 'pending' },
+            ],
+          },
+        },
+      },
+      dataDir,
+    );
+    assert.equal(stepsRes.handled, true);
+    assert.equal(stepsRes.taskCount, 3);
+
+    const snap1 = getProjectSnapshot(root, 'conv-steps', dataDir);
+    assert.equal(snap1.session.summary, 'Polishing figures and intro section');
+    assert.equal(snap1.counts.totalTasks, 3);
+    assert.equal(snap1.counts.doneTasks, 1);
+    assert.deepEqual(snap1.session.tasks[0].workspaces, ['figures']);
+    assert.deepEqual(snap1.session.tasks[1].workspaces, ['sections']);
+    assert.equal(snap1.session.tasks[2].status, 'todo');
+
+    const codexTodoRes = handleHookEvent(
+      {
+        session_id: 'conv-codex',
+        cwd: root,
+        hook_event_name: 'PostToolUse',
+        tool_name: 'TodoWrite',
+        tool_input: {
+          todos: [
+            { content: 'Update figures', status: 'completed' },
+            { content: 'Check sections', status: 'in_progress' },
+          ],
+        },
+      },
+      dataDir,
+    );
+    assert.equal(codexTodoRes.handled, true);
+    assert.equal(codexTodoRes.taskCount, 2);
+
+    const snap2 = getProjectSnapshot(root, 'conv-codex', dataDir);
+    assert.equal(snap2.counts.doneTasks, 1);
+    assert.equal(snap2.session.tasks[1].status, 'in_progress');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  }
+});

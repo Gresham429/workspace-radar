@@ -7,6 +7,18 @@ import { z } from 'zod';
 
 const ToggleResultSchema = z.object({ isError: z.boolean().optional() }).passthrough();
 
+const ICONS = {
+  grid: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>',
+  pulse: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>',
+  branch: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="3" x2="6" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>',
+  check: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>',
+  folder: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>',
+  pkg: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16.5 9.4l-9-5.19M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>',
+  file: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>',
+  chevDown: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>',
+  chevRight: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>',
+};
+
 const state = {
   snapshot: null,
   filter: 'all',
@@ -34,13 +46,15 @@ const el = {
   scanPathForm: document.getElementById('scan-path-form'),
   scanPathInput: document.getElementById('scan-path-input'),
   workspacesSection: document.getElementById('workspaces-section'),
+  workspacesSummary: document.getElementById('workspaces-summary'),
   workspacesList: document.getElementById('workspaces-list'),
   tasksSection: document.getElementById('tasks-section'),
   tasksSummary: document.getElementById('tasks-summary'),
-  tasksList: document.getElementById('tasks-list'),
+  kanbanBoard: document.getElementById('kanban-board'),
   addTaskForm: document.getElementById('add-task-form'),
   taskTitleInput: document.getElementById('task-title-input'),
   taskWsSelect: document.getElementById('task-ws-select'),
+  taskStatusSelect: document.getElementById('task-status-select'),
 };
 
 function applyHostContext(ctx) {
@@ -73,7 +87,7 @@ async function openFileInHost(absPath) {
       ToggleResultSchema,
     );
   } catch {
-    // Host does not support toggle-aux-pane (e.g., global view or non-Antigravity host)
+    // Host does not support toggle-aux-pane
   }
 }
 
@@ -91,6 +105,7 @@ function clearError() {
 
 async function callAppTool(name, args) {
   clearError();
+  el.refreshBtn.classList.add('spinning');
   try {
     const res = await app.callServerTool({ name, arguments: args });
     if (res?.structuredContent) {
@@ -98,6 +113,8 @@ async function callAppTool(name, args) {
     }
   } catch (err) {
     showError(err?.message || 'Failed to communicate with Workspace Radar server.');
+  } finally {
+    el.refreshBtn.classList.remove('spinning');
   }
 }
 
@@ -156,7 +173,7 @@ function renderSessions(snapshot) {
   for (const [sid, info] of map.entries()) {
     const opt = document.createElement('option');
     opt.value = sid;
-    const shortId = sid.length > 10 ? `${sid.slice(0, 8)}` : sid;
+    const shortId = sid.length > 10 ? sid.slice(0, 8) : sid;
     const count = info.touchedFileCount || 0;
     opt.textContent = count > 0 ? `${shortId} (${count})` : shortId;
     if (sid === activeId) opt.selected = true;
@@ -166,16 +183,57 @@ function renderSessions(snapshot) {
 
 function renderMetrics(snapshot) {
   const c = snapshot.counts || {};
+  const totalTasks = c.totalTasks ?? 0;
+  const doneTasks = c.doneTasks ?? 0;
+  const pct = totalTasks > 0 ? Math.round((doneTasks / totalTasks) * 100) : 0;
+
   const cards = [
-    { val: c.totalWorkspaces ?? 0, lbl: 'Workspaces' },
-    { val: c.touchedWorkspaces ?? 0, lbl: 'Session Touched' },
-    { val: c.dirtyWorkspaces ?? 0, lbl: 'Git Dirty' },
-    { val: `${c.doneTasks ?? 0}/${c.totalTasks ?? 0}`, lbl: 'Tasks Done' },
+    {
+      val: c.totalWorkspaces ?? 0,
+      lbl: 'Workspaces',
+      icon: ICONS.grid,
+      tone: 'tone-muted',
+      cardClass: '',
+    },
+    {
+      val: c.touchedWorkspaces ?? 0,
+      lbl: 'Session Touched',
+      icon: ICONS.pulse,
+      tone: (c.touchedWorkspaces ?? 0) > 0 ? 'tone-accent' : 'tone-muted',
+      cardClass: (c.touchedWorkspaces ?? 0) > 0 ? 'active-accent' : '',
+    },
+    {
+      val: c.dirtyWorkspaces ?? 0,
+      lbl: 'Git Dirty',
+      icon: ICONS.branch,
+      tone: (c.dirtyWorkspaces ?? 0) > 0 ? 'tone-warn' : 'tone-muted',
+      cardClass: (c.dirtyWorkspaces ?? 0) > 0 ? 'active-warn' : '',
+    },
+    {
+      val: `${doneTasks}/${totalTasks}`,
+      lbl: 'Tasks Done',
+      icon: ICONS.check,
+      tone: doneTasks > 0 ? 'tone-ok' : 'tone-muted',
+      cardClass: '',
+      progress: totalTasks > 0 ? pct : null,
+    },
   ];
+
   el.metricsBar.innerHTML = cards
     .map(
-      (item) =>
-        `<div class="metric-card"><div class="metric-val">${escapeHtml(item.val)}</div><div class="metric-lbl">${escapeHtml(item.lbl)}</div></div>`,
+      (item) => `
+      <div class="metric-card ${item.cardClass}">
+        <span class="metric-icon ${item.tone}" aria-hidden="true">${item.icon}</span>
+        <div class="metric-meta">
+          <div class="metric-val">${escapeHtml(item.val)}</div>
+          <div class="metric-lbl">${escapeHtml(item.lbl)}</div>
+          ${
+            item.progress !== null && item.progress !== undefined
+              ? `<div class="metric-progress"><div class="metric-progress-fill" style="width:${item.progress}%"></div></div>`
+              : ''
+          }
+        </div>
+      </div>`,
     )
     .join('');
 }
@@ -197,8 +255,37 @@ function filterWorkspaces(workspaces) {
   });
 }
 
+function createFileRows(files, badgeClass, labelFn, wsSectionTitle) {
+  const wrap = document.createElement('div');
+  const title = document.createElement('div');
+  title.className = 'ws-subhead';
+  title.textContent = wsSectionTitle;
+  wrap.appendChild(title);
+
+  const list = document.createElement('div');
+  list.className = 'file-list';
+  for (const f of files) {
+    const row = document.createElement('div');
+    row.className = 'file-row';
+    const btn = document.createElement('button');
+    btn.className = 'file-link';
+    btn.innerHTML = `${ICONS.file}<span>${escapeHtml(f.relPath)}</span>`;
+    btn.title = f.absPath;
+    btn.addEventListener('click', () => openFileInHost(f.absPath));
+    const tag = document.createElement('span');
+    tag.className = `badge ${badgeClass}`;
+    tag.textContent = labelFn(f);
+    row.appendChild(btn);
+    row.appendChild(tag);
+    list.appendChild(row);
+  }
+  wrap.appendChild(list);
+  return wrap;
+}
+
 function renderWorkspaces(snapshot) {
   const filtered = filterWorkspaces(snapshot.workspaces || []);
+  el.workspacesSummary.textContent = String(filtered.length);
   el.workspacesList.innerHTML = '';
 
   if (filtered.length === 0) {
@@ -220,9 +307,22 @@ function renderWorkspaces(snapshot) {
       renderWorkspaces(snapshot);
     });
 
-    const left = document.createElement('div');
+    const main = document.createElement('div');
+    main.className = 'ws-main';
+
+    const chev = document.createElement('span');
+    chev.className = 'ws-chevron';
+    chev.innerHTML = isExpanded ? ICONS.chevDown : ICONS.chevRight;
+
+    const kindIcon = document.createElement('span');
+    kindIcon.className = 'ws-kind-icon';
+    kindIcon.innerHTML = ws.kind === 'package' ? ICONS.pkg : ICONS.folder;
+
+    const info = document.createElement('div');
+    info.className = 'ws-info';
+
     const branchBadge = ws.git?.branch
-      ? `<span class="badge badge-muted">${escapeHtml(ws.git.branch)}</span>`
+      ? `<span class="badge badge-muted">${ICONS.branch}${escapeHtml(ws.git.branch)}</span>`
       : '';
     const touchedBadge = ws.touchedInSession
       ? `<span class="badge badge-accent">${ws.sessionFileCount} session</span>`
@@ -231,15 +331,23 @@ function renderWorkspaces(snapshot) {
       ws.git?.dirtyCount > 0
         ? `<span class="badge badge-warn">${ws.git.dirtyCount} dirty</span>`
         : '';
+    const taskCountBadge =
+      ws.linkedTasks?.length > 0
+        ? `<span class="badge badge-ok">${ws.linkedTasks.length} task${ws.linkedTasks.length > 1 ? 's' : ''}</span>`
+        : '';
 
-    left.innerHTML = `
+    info.innerHTML = `
       <div class="ws-title-row">
         <span class="ws-name">${escapeHtml(ws.name)}</span>
         <span class="ws-path">${escapeHtml(ws.relPath)}</span>
-        ${touchedBadge}${dirtyBadge}${branchBadge}
+        ${touchedBadge}${dirtyBadge}${branchBadge}${taskCountBadge}
       </div>
       ${ws.description ? `<div class="ws-desc">${escapeHtml(ws.description)}</div>` : ''}
     `;
+
+    main.appendChild(chev);
+    main.appendChild(kindIcon);
+    main.appendChild(info);
 
     const actions = document.createElement('div');
     actions.className = 'ws-actions';
@@ -251,12 +359,7 @@ function renderWorkspaces(snapshot) {
       attachBtn.title = 'Attach workspace scope to your next message';
       attachBtn.addEventListener('click', async () => {
         await app.updateModelContext({
-          content: [
-            {
-              type: 'text',
-              text: `Workspace focus: ${ws.name} (${ws.absPath})`,
-            },
-          ],
+          content: [{ type: 'text', text: `Workspace focus: ${ws.name} (${ws.absPath})` }],
         });
       });
       actions.appendChild(attachBtn);
@@ -272,7 +375,7 @@ function renderWorkspaces(snapshot) {
     });
     actions.appendChild(editBtn);
 
-    header.appendChild(left);
+    header.appendChild(main);
     header.appendChild(actions);
     card.appendChild(header);
 
@@ -307,46 +410,27 @@ function renderWorkspaces(snapshot) {
       }
 
       if (ws.sessionFiles?.length > 0) {
-        const sec = document.createElement('div');
-        sec.className = 'file-list';
-        for (const f of ws.sessionFiles) {
-          const row = document.createElement('div');
-          row.className = 'file-row';
-          const btn = document.createElement('button');
-          btn.className = 'file-link';
-          btn.textContent = f.relPath;
-          btn.title = f.absPath;
-          btn.addEventListener('click', () => openFileInHost(f.absPath));
-          const tag = document.createElement('span');
-          tag.className = 'badge badge-accent';
-          tag.textContent = f.action || 'edit';
-          row.appendChild(btn);
-          row.appendChild(tag);
-          sec.appendChild(row);
-        }
-        body.appendChild(sec);
+        body.appendChild(
+          createFileRows(
+            ws.sessionFiles,
+            'badge-accent',
+            (f) => f.action || 'edit',
+            'Touched This Session',
+          ),
+        );
       }
 
-      const sessionRelSet = new Set((ws.sessionFiles || []).map((f) => f.absPath));
-      const extraDirty = (ws.git?.modifiedFiles || []).filter((f) => !sessionRelSet.has(f.absPath));
+      const sessionAbsSet = new Set((ws.sessionFiles || []).map((f) => f.absPath));
+      const extraDirty = (ws.git?.modifiedFiles || []).filter((f) => !sessionAbsSet.has(f.absPath));
       if (extraDirty.length > 0) {
-        const sec = document.createElement('div');
-        sec.className = 'file-list';
-        for (const f of extraDirty.slice(0, 12)) {
-          const row = document.createElement('div');
-          row.className = 'file-row';
-          const btn = document.createElement('button');
-          btn.className = 'file-link';
-          btn.textContent = f.relPath;
-          btn.addEventListener('click', () => openFileInHost(f.absPath));
-          const tag = document.createElement('span');
-          tag.className = 'badge badge-warn';
-          tag.textContent = f.status;
-          row.appendChild(btn);
-          row.appendChild(tag);
-          sec.appendChild(row);
-        }
-        body.appendChild(sec);
+        body.appendChild(
+          createFileRows(
+            extraDirty.slice(0, 12),
+            'badge-warn',
+            (f) => f.status,
+            'Git Uncommitted',
+          ),
+        );
       }
 
       if ((ws.sessionFiles?.length || 0) === 0 && extraDirty.length === 0 && state.editingWs !== ws.id) {
@@ -363,10 +447,27 @@ function renderWorkspaces(snapshot) {
   }
 }
 
-function renderTasks(snapshot) {
+function makeMoveButton(label, nextStatus, task, snapshot) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'mini-btn';
+  btn.textContent = label;
+  btn.addEventListener('click', () =>
+    callAppTool('workspace_radar_ui_task', {
+      projectRoot: snapshot.projectRoot,
+      sessionId: snapshot.session?.sessionId,
+      op: 'toggle',
+      id: task.id,
+      status: nextStatus,
+    }),
+  );
+  return btn;
+}
+
+function renderKanban(snapshot) {
   const tasks = snapshot.session?.tasks || [];
   el.tasksSummary.textContent = `${snapshot.counts?.doneTasks ?? 0}/${snapshot.counts?.totalTasks ?? 0}`;
-  el.tasksList.innerHTML = '';
+  el.kanbanBoard.innerHTML = '';
 
   el.taskWsSelect.innerHTML = '<option value="">Any workspace</option>';
   for (const ws of snapshot.workspaces || []) {
@@ -376,55 +477,104 @@ function renderTasks(snapshot) {
     el.taskWsSelect.appendChild(opt);
   }
 
-  for (const task of tasks) {
-    const row = document.createElement('div');
-    row.className = 'task-row';
+  if (tasks.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'kanban-empty-banner';
+    empty.textContent =
+      'Tasks auto-sync from agent steps (update_steps / workspace_radar_sync_plan), or add one below.';
+    el.kanbanBoard.appendChild(empty);
+    return;
+  }
 
-    const left = document.createElement('div');
-    left.className = 'task-left';
+  const lanes = [
+    { key: 'in_progress', title: 'Doing', dotClass: 'doing' },
+    { key: 'todo', title: 'Next', dotClass: 'next' },
+    { key: 'done', title: 'Done', dotClass: 'done' },
+  ];
 
-    const statusBtn = document.createElement('button');
-    statusBtn.className = `task-status-btn ${task.status}`;
-    statusBtn.textContent = task.status === 'done' ? '✓' : task.status === 'in_progress' ? '•' : '';
-    statusBtn.title = `Status: ${task.status} (click to cycle)`;
-    statusBtn.addEventListener('click', () =>
-      callAppTool('workspace_radar_ui_task', {
-        projectRoot: snapshot.projectRoot,
-        sessionId: snapshot.session?.sessionId,
-        op: 'toggle',
-        id: task.id,
-      }),
-    );
+  for (const lane of lanes) {
+    const laneTasks = tasks.filter((t) => t.status === lane.key);
+    const col = document.createElement('div');
+    col.className = 'kanban-col';
 
-    const title = document.createElement('span');
-    title.className = `task-title ${task.status === 'done' ? 'done' : ''}`;
-    title.textContent = task.title;
-    left.appendChild(statusBtn);
-    left.appendChild(title);
+    const head = document.createElement('div');
+    head.className = 'kanban-col-head';
+    head.innerHTML = `
+      <span class="kanban-col-title"><span class="lane-dot ${lane.dotClass}"></span>${lane.title}</span>
+      <span class="badge badge-muted">${laneTasks.length}</span>
+    `;
+    col.appendChild(head);
 
-    for (const wsId of task.workspaces || []) {
-      const chip = document.createElement('span');
-      chip.className = 'badge badge-muted';
-      chip.textContent = wsId;
-      left.appendChild(chip);
+    const cardsWrap = document.createElement('div');
+    cardsWrap.className = 'kanban-cards';
+
+    if (laneTasks.length === 0) {
+      const emptyLane = document.createElement('div');
+      emptyLane.className = 'kanban-empty';
+      emptyLane.textContent = 'No items';
+      cardsWrap.appendChild(emptyLane);
+    } else {
+      for (const task of laneTasks) {
+        const card = document.createElement('div');
+        card.className = 'kanban-card';
+
+        const top = document.createElement('div');
+        top.className = 'kanban-card-top';
+        const title = document.createElement('span');
+        title.className = `kanban-card-title${task.status === 'done' ? ' done' : ''}`;
+        title.textContent = task.title;
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'kanban-card-del';
+        delBtn.textContent = '×';
+        delBtn.title = 'Remove task';
+        delBtn.addEventListener('click', () =>
+          callAppTool('workspace_radar_ui_task', {
+            projectRoot: snapshot.projectRoot,
+            sessionId: snapshot.session?.sessionId,
+            op: 'delete',
+            id: task.id,
+          }),
+        );
+
+        top.appendChild(title);
+        top.appendChild(delBtn);
+        card.appendChild(top);
+
+        const foot = document.createElement('div');
+        foot.className = 'kanban-card-foot';
+
+        const tags = document.createElement('div');
+        tags.className = 'kanban-tags';
+        for (const wsId of task.workspaces || []) {
+          const chip = document.createElement('span');
+          chip.className = 'badge badge-accent';
+          chip.textContent = wsId;
+          tags.appendChild(chip);
+        }
+
+        const moves = document.createElement('div');
+        moves.className = 'kanban-move-btns';
+        if (lane.key === 'todo') {
+          moves.appendChild(makeMoveButton('Start', 'in_progress', task, snapshot));
+          moves.appendChild(makeMoveButton('Done', 'done', task, snapshot));
+        } else if (lane.key === 'in_progress') {
+          moves.appendChild(makeMoveButton('Next', 'todo', task, snapshot));
+          moves.appendChild(makeMoveButton('Done', 'done', task, snapshot));
+        } else {
+          moves.appendChild(makeMoveButton('Reopen', 'todo', task, snapshot));
+        }
+
+        foot.appendChild(tags);
+        foot.appendChild(moves);
+        card.appendChild(foot);
+        cardsWrap.appendChild(card);
+      }
     }
 
-    const delBtn = document.createElement('button');
-    delBtn.className = 'ghost-btn';
-    delBtn.textContent = '×';
-    delBtn.title = 'Remove task';
-    delBtn.addEventListener('click', () =>
-      callAppTool('workspace_radar_ui_task', {
-        projectRoot: snapshot.projectRoot,
-        sessionId: snapshot.session?.sessionId,
-        op: 'delete',
-        id: task.id,
-      }),
-    );
-
-    row.appendChild(left);
-    row.appendChild(delBtn);
-    el.tasksList.appendChild(row);
+    col.appendChild(cardsWrap);
+    el.kanbanBoard.appendChild(col);
   }
 }
 
@@ -459,7 +609,7 @@ function render() {
   el.tasksSection.classList.remove('hidden');
 
   renderWorkspaces(snapshot);
-  renderTasks(snapshot);
+  renderKanban(snapshot);
 }
 
 for (const btn of document.querySelectorAll('.tab')) {
@@ -528,6 +678,7 @@ el.addTaskForm.addEventListener('submit', async (e) => {
   const title = el.taskTitleInput.value.trim();
   if (!title || !state.snapshot?.projectRoot) return;
   const wsId = el.taskWsSelect.value;
+  const status = el.taskStatusSelect.value || 'todo';
   el.taskTitleInput.value = '';
   await callAppTool('workspace_radar_ui_task', {
     projectRoot: state.snapshot.projectRoot,
@@ -535,7 +686,7 @@ el.addTaskForm.addEventListener('submit', async (e) => {
     op: 'add',
     title,
     workspaces: wsId ? [wsId] : [],
-    status: 'todo',
+    status,
   });
 });
 

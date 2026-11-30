@@ -63,6 +63,9 @@ function readFirstSummaryLine(dirPath) {
         }
         if (line.startsWith('---') || line.startsWith('```')) continue;
         const clean = line.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/[*_`]/g, '').trim();
+        if (clean.includes('|') && !/[.!?。！？]/.test(clean) && clean.split('|').every((s) => s.trim().length <= 24)) {
+          continue;
+        }
         if (clean.length >= 6) {
           return clean.length > 140 ? `${clean.slice(0, 137)}...` : clean;
         }

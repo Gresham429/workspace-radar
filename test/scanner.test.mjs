@@ -69,3 +69,18 @@ test('discovers nested git repos and monorepo packages with overrides', () => {
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('skips language switcher lines when reading README summary', () => {
+  const root = makeTempDir('workspace-radar-readme-');
+  try {
+    fs.writeFileSync(
+      path.join(root, 'README.md'),
+      '[English](README.md) | [简体中文](README.zh-CN.md)\n\n# Demo\n\nConcise workspace overview tool.\n',
+    );
+    const scan = scanProjectWorkspaces(root);
+    const rootWs = scan.workspaces.find((w) => w.id === '.');
+    assert.equal(rootWs.description, 'Concise workspace overview tool.');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { isPluginInstallDir, recordSessionStart, recordTouchedFiles } from './tracker.mjs';
+import { scanProjectWorkspaces } from './scanner.mjs';
+import { isPluginInstallDir, recordSessionStart, recordTouchedFiles, syncSessionPlan } from './tracker.mjs';
 
 const FILE_PATH_KEYS = [
   'Path',
@@ -31,6 +32,8 @@ const MUTATING_FILE_TOOLS = new Set([
 ]);
 
 const SHELL_TOOLS = new Set(['run_command', 'bash', 'shell', 'exec_command']);
+const STEP_TOOLS = new Set(['update_steps', 'update_plan', 'todo_write', 'todowrite']);
+const FOCUS_TOOLS = new Set(['update_focus']);
 
 function findGitTopLevel(dirPath) {
   try {
@@ -168,6 +171,73 @@ function extractFilesFromToolArgs(toolName, toolArgs, projectRoot) {
   return files;
 }
 
+function normalizeStepStatus(raw) {
+  const s = String(raw || '').trim().toLowerCase();
+  if (s === 'done' || s === 'completed' || s === 'complete') return 'done';
+  if (s === 'in_progress' || s === 'doing' || s === 'active') return 'in_progress';
+  return 'todo';
+}
+
+function escapeRegex(str) {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function matchesWorkspaceTerm(titleLower, term) {
+  const t = String(term || '').trim().toLowerCase();
+  if (t.length < 2) return false;
+  if (t.includes('/')) {
+    return titleLower.includes(t);
+  }
+  if (/^[a-z0-9_-]+$/i.test(t)) {
+    return new RegExp(`(^|[^a-z0-9_])${escapeRegex(t)}($|[^a-z0-9_])`, 'i').test(titleLower);
+  }
+  return titleLower.includes(t);
+}
+
+function inferTaskWorkspaces(title, workspaces) {
+  const titleLower = String(title || '').toLowerCase();
+  const matched = [];
+  for (const ws of workspaces) {
+    if (!ws || ws.id === '.') continue;
+    const base = ws.id.split('/').pop();
+    if (
+      matchesWorkspaceTerm(titleLower, ws.id) ||
+      matchesWorkspaceTerm(titleLower, base) ||
+      matchesWorkspaceTerm(titleLower, ws.name)
+    ) {
+      matched.push(ws.id);
+    }
+  }
+  return Array.from(new Set(matched));
+}
+
+function extractTasksFromToolArgs(toolArgs, projectRoot) {
+  const rawList = Array.isArray(toolArgs.steps)
+    ? toolArgs.steps
+    : Array.isArray(toolArgs.todos)
+      ? toolArgs.todos
+      : Array.isArray(toolArgs.plan)
+        ? toolArgs.plan
+        : null;
+  if (!rawList) return null;
+
+  const workspaces = projectRoot ? scanProjectWorkspaces(projectRoot).workspaces : [];
+  const tasks = [];
+  for (const item of rawList) {
+    if (!item || typeof item !== 'object') continue;
+    const title = String(item.title ?? item.content ?? item.step ?? '').trim();
+    if (!title) continue;
+    tasks.push({
+      title,
+      status: normalizeStepStatus(item.status),
+      workspaces: Array.isArray(item.workspaces) && item.workspaces.length > 0
+        ? item.workspaces
+        : inferTaskWorkspaces(title, workspaces),
+    });
+  }
+  return tasks;
+}
+
 /**
  * Process a single hook payload and update session tracking state.
  */
@@ -184,7 +254,29 @@ export function handleHookEvent(rawPayload, dataDirInput) {
   }
 
   if (normalized.eventName === 'PostToolUse') {
+    const lowerName = normalized.toolName.toLowerCase();
     const initialRoot = resolveProjectRoot(normalized.rawPayload);
+
+    if (STEP_TOOLS.has(lowerName)) {
+      if (!initialRoot) return { handled: false };
+      const tasks = extractTasksFromToolArgs(normalized.toolArgs, initialRoot);
+      if (tasks) {
+        syncSessionPlan(initialRoot, normalized.sessionId, { tasks, replaceTasks: true }, dataDirInput);
+        return { handled: true, eventName: 'PostToolUse', taskCount: tasks.length };
+      }
+      return { handled: false };
+    }
+
+    if (FOCUS_TOOLS.has(lowerName)) {
+      if (!initialRoot) return { handled: false };
+      const focus = typeof normalized.toolArgs.focus === 'string' ? normalized.toolArgs.focus.trim() : '';
+      if (focus) {
+        syncSessionPlan(initialRoot, normalized.sessionId, { summary: focus }, dataDirInput);
+        return { handled: true, eventName: 'PostToolUse', focusUpdated: true };
+      }
+      return { handled: false };
+    }
+
     const files = extractFilesFromToolArgs(
       normalized.toolName,
       normalized.toolArgs,

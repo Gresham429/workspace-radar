@@ -6,13 +6,15 @@
   --fg-2: var(--color-text-secondary, #59636e);
   --fg-3: var(--color-text-tertiary, #818b98);
   --border-1: var(--color-border-primary, #d0d7de);
-  --border-2: var(--color-border-secondary, #e5e9ef);
+  --border-2: var(--color-border-secondary, #e6ebf1);
   --accent: var(--color-text-info, #0969da);
   --accent-bg: var(--color-background-info, #ddf4ff);
   --ok: var(--color-text-success, #1a7f37);
   --ok-bg: var(--color-background-success, #dafbe1);
   --warn: var(--color-text-warning, #9a6700);
   --warn-bg: var(--color-background-warning, #fff8c5);
+  --danger: var(--color-text-danger, #cf222e);
+  --danger-bg: var(--color-background-danger, #ffebe9);
   --font: var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
   --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
@@ -30,6 +32,7 @@ body {
   font-family: var(--font);
   font-size: 13px;
   line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
 }
 
 .hidden {
@@ -39,9 +42,9 @@ body {
 .radar-shell {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 12px;
-  max-width: 960px;
+  gap: 12px;
+  padding: 12px 14px 16px;
+  max-width: 1020px;
   margin: 0 auto;
 }
 
@@ -60,30 +63,45 @@ body {
   flex: 1;
 }
 
-.brand-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--accent);
+.brand-logo {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--accent-bg);
+  color: var(--accent);
   flex-shrink: 0;
 }
 
-.topbar-actions {
-  display: flex;
+.selector-group {
+  display: inline-flex;
   align-items: center;
-  gap: 5px;
-  flex-shrink: 0;
+  gap: 4px;
+  min-width: 0;
+  background: var(--bg-2);
+  border: 1px solid var(--border-2);
+  border-radius: 8px;
+  padding: 2px 4px;
+}
+
+.selector-sep {
+  color: var(--fg-3);
+  font-size: 12px;
+  user-select: none;
 }
 
 .project-select,
 .session-select {
   min-width: 0;
-  padding: 4px 8px;
-  border: 1px solid var(--border-1);
-  border-radius: 6px;
-  background: var(--bg-2);
+  border: 0;
+  background: transparent;
   color: var(--fg-1);
+  font-family: inherit;
   font-size: 12px;
+  padding: 3px 4px;
+  cursor: pointer;
 }
 
 .project-select {
@@ -92,14 +110,74 @@ body {
 }
 
 .session-select {
-  max-width: 150px;
+  max-width: 135px;
   color: var(--fg-2);
+  font-family: var(--mono);
+  font-size: 11.5px;
+}
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.icon-btn,
+.ghost-btn,
+.primary-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border: 1px solid var(--border-1);
+  border-radius: 7px;
+  background: var(--bg-2);
+  color: var(--fg-1);
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  padding: 5px 8px;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.icon-btn {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+}
+
+.icon-btn:hover,
+.ghost-btn:hover {
+  background: var(--bg-3);
+}
+
+.icon-btn.spinning svg {
+  animation: spin 0.7s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.primary-btn {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+  font-weight: 500;
+  padding: 5px 12px;
 }
 
 .path-drawer {
   display: flex;
   gap: 6px;
   align-items: center;
+  padding: 6px;
+  background: var(--bg-2);
+  border: 1px solid var(--border-2);
+  border-radius: 8px;
 }
 
 .path-drawer input {
@@ -109,65 +187,109 @@ body {
   border-radius: 6px;
   background: var(--bg-1);
   color: var(--fg-1);
-  font-family: inherit;
-  font-size: 12px;
+  font-family: var(--mono);
+  font-size: 11.5px;
   padding: 5px 8px;
-}
-
-.icon-btn,
-.ghost-btn,
-.primary-btn {
-  border: 1px solid var(--border-1);
-  border-radius: 6px;
-  background: var(--bg-2);
-  color: var(--fg-1);
-  font-family: inherit;
-  font-size: 12px;
-  cursor: pointer;
-  padding: 4px 8px;
-}
-
-.icon-btn:hover,
-.ghost-btn:hover {
-  background: var(--bg-3);
-}
-
-.primary-btn {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #ffffff;
-  font-weight: 500;
 }
 
 .metrics-bar {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
+  gap: 8px;
 }
 
 .metric-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   background: var(--bg-2);
   border: 1px solid var(--border-2);
+  border-radius: 9px;
+  padding: 8px 10px;
+}
+
+.metric-card.active-accent {
+  border-color: var(--accent);
+}
+
+.metric-card.active-warn {
+  border-color: var(--warn);
+}
+
+.metric-icon {
+  width: 28px;
+  height: 28px;
   border-radius: 7px;
-  padding: 6px 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.metric-icon.tone-accent {
+  background: var(--accent-bg);
+  color: var(--accent);
+}
+
+.metric-icon.tone-warn {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+
+.metric-icon.tone-ok {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+
+.metric-icon.tone-muted {
+  background: var(--bg-3);
+  color: var(--fg-2);
+}
+
+.metric-meta {
+  min-width: 0;
+  flex: 1;
 }
 
 .metric-val {
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 700;
-  line-height: 1.2;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
 }
 
 .metric-lbl {
   font-size: 11px;
   color: var(--fg-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.metric-progress {
+  margin-top: 4px;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--bg-3);
+  overflow: hidden;
+}
+
+.metric-progress-fill {
+  height: 100%;
+  background: var(--ok);
+  border-radius: 999px;
+  transition: width 0.2s ease;
 }
 
 .focus-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   background: var(--accent-bg);
   color: var(--fg-1);
   border: 1px solid var(--border-2);
-  border-radius: 7px;
+  border-left: 3px solid var(--accent);
+  border-radius: 8px;
   padding: 7px 10px;
   font-size: 12px;
 }
@@ -183,7 +305,7 @@ body {
   display: inline-flex;
   background: var(--bg-2);
   border: 1px solid var(--border-2);
-  border-radius: 6px;
+  border-radius: 7px;
   padding: 2px;
 }
 
@@ -191,17 +313,18 @@ body {
   border: 0;
   background: transparent;
   color: var(--fg-2);
+  font-family: inherit;
   font-size: 11.5px;
   font-weight: 500;
-  padding: 3px 8px;
-  border-radius: 4px;
+  padding: 4px 9px;
+  border-radius: 5px;
   cursor: pointer;
 }
 
 .tab.active {
   background: var(--bg-1);
   color: var(--fg-1);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
 }
 
 .search-input,
@@ -210,25 +333,25 @@ body {
 .add-task-form select,
 .ws-edit-input {
   border: 1px solid var(--border-1);
-  border-radius: 6px;
+  border-radius: 7px;
   background: var(--bg-1);
   color: var(--fg-1);
   font-family: inherit;
   font-size: 12px;
-  padding: 5px 8px;
+  padding: 5px 9px;
 }
 
 .search-input {
   flex: 1;
-  min-width: 140px;
+  min-width: 150px;
 }
 
 .badge {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   font-size: 11px;
-  padding: 1px 6px;
+  padding: 1px 7px;
   border-radius: 999px;
   font-weight: 500;
   white-space: nowrap;
@@ -254,17 +377,49 @@ body {
   color: var(--ok);
 }
 
-.workspaces-list {
+.main-content {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.section {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.section-head h3 {
+  margin: 0;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--fg-2);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.workspaces-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
 .ws-card {
   border: 1px solid var(--border-2);
-  border-radius: 8px;
+  border-radius: 9px;
   background: var(--bg-1);
   overflow: hidden;
+  transition: border-color 0.14s ease;
+}
+
+.ws-card:hover {
+  border-color: var(--border-1);
 }
 
 .ws-card.touched {
@@ -276,12 +431,37 @@ body {
   align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
-  padding: 9px 10px;
+  padding: 9px 11px;
   cursor: pointer;
 }
 
 .ws-header:hover {
   background: var(--bg-2);
+}
+
+.ws-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.ws-chevron {
+  color: var(--fg-3);
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+
+.ws-kind-icon {
+  color: var(--fg-2);
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+
+.ws-info {
+  min-width: 0;
+  flex: 1;
 }
 
 .ws-title-row {
@@ -315,19 +495,31 @@ body {
   flex-shrink: 0;
 }
 
+.ws-actions .ghost-btn {
+  padding: 3px 7px;
+  font-size: 11.5px;
+}
+
 .ws-body {
   border-top: 1px solid var(--border-2);
-  padding: 8px 10px;
+  padding: 9px 11px;
   background: var(--bg-2);
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
+.ws-subhead {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--fg-2);
+  margin-bottom: 4px;
+}
+
 .file-list {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
 }
 
 .file-row {
@@ -335,13 +527,16 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 3px 6px;
-  border-radius: 5px;
+  padding: 4px 8px;
+  border-radius: 6px;
   background: var(--bg-1);
   border: 1px solid var(--border-2);
 }
 
 .file-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   border: 0;
   background: transparent;
   color: var(--fg-1);
@@ -353,11 +548,11 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  min-width: 0;
 }
 
 .file-link:hover {
   color: var(--accent);
-  text-decoration: underline;
 }
 
 .ws-edit-row {
@@ -370,86 +565,161 @@ body {
   flex: 1;
 }
 
-.section {
-  display: flex;
-  flex-direction: column;
+/* 3-Column Kanban Board */
+.kanban-board {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
 
-.section-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.section-head h3 {
-  margin: 0;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--fg-2);
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-}
-
-.tasks-list {
+.kanban-col {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-}
-
-.task-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 6px 8px;
-  border: 1px solid var(--border-2);
-  border-radius: 7px;
-  background: var(--bg-1);
-}
-
-.task-left {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-  flex: 1;
-}
-
-.task-status-btn {
-  border: 1px solid var(--border-1);
+  gap: 6px;
   background: var(--bg-2);
-  color: var(--fg-1);
-  border-radius: 4px;
-  width: 20px;
-  height: 20px;
-  font-size: 11px;
-  cursor: pointer;
-  flex-shrink: 0;
+  border: 1px solid var(--border-2);
+  border-radius: 9px;
+  padding: 8px;
+  min-height: 88px;
+}
+
+.kanban-col-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 2px 4px;
+  border-bottom: 1px solid var(--border-2);
+}
+
+.kanban-col-title {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--fg-1);
 }
 
-.task-status-btn.done {
-  background: var(--ok-bg);
-  color: var(--ok);
-  border-color: var(--ok);
+.lane-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
 }
 
-.task-status-btn.in_progress {
-  background: var(--accent-bg);
-  color: var(--accent);
-  border-color: var(--accent);
+.lane-dot.doing {
+  background: var(--accent);
 }
 
-.task-title {
-  font-size: 12.5px;
+.lane-dot.next {
+  background: var(--fg-3);
 }
 
-.task-title.done {
+.lane-dot.done {
+  background: var(--ok);
+}
+
+.kanban-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.kanban-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 7px 8px;
+  border-radius: 7px;
+  background: var(--bg-1);
+  border: 1px solid var(--border-2);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+}
+
+.kanban-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.kanban-card-title {
+  font-size: 12px;
+  line-height: 1.35;
+  word-break: break-word;
+}
+
+.kanban-card-title.done {
   text-decoration: line-through;
   color: var(--fg-3);
+}
+
+.kanban-card-del {
+  border: 0;
+  background: transparent;
+  color: var(--fg-3);
+  cursor: pointer;
+  padding: 0 3px;
+  font-size: 13px;
+  line-height: 1;
+  opacity: 0.55;
+}
+
+.kanban-card:hover .kanban-card-del {
+  opacity: 1;
+  color: var(--danger);
+}
+
+.kanban-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.kanban-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.kanban-move-btns {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.mini-btn {
+  border: 1px solid var(--border-2);
+  background: var(--bg-2);
+  color: var(--fg-2);
+  border-radius: 5px;
+  font-family: inherit;
+  font-size: 10.5px;
+  padding: 1px 6px;
+  cursor: pointer;
+}
+
+.mini-btn:hover {
+  background: var(--bg-3);
+  color: var(--fg-1);
+}
+
+.kanban-empty {
+  font-size: 11.5px;
+  color: var(--fg-3);
+  padding: 10px 4px;
+  text-align: center;
+}
+
+.kanban-empty-banner {
+  grid-column: 1 / -1;
+  border: 1px dashed var(--border-1);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 12px;
+  color: var(--fg-2);
+  background: var(--bg-2);
+  text-align: center;
 }
 
 .add-task-form {
@@ -465,9 +735,10 @@ body {
 
 .empty-state {
   border: 1px dashed var(--border-1);
-  border-radius: 8px;
-  padding: 18px;
+  border-radius: 9px;
+  padding: 20px;
   text-align: center;
+  background: var(--bg-2);
 }
 
 .empty-state h2 {
@@ -492,15 +763,21 @@ body {
 }
 
 .error-banner {
-  background: var(--color-background-danger, #ffebe9);
-  color: var(--color-text-danger, #cf222e);
-  border: 1px solid var(--color-border-danger, #ff8182);
+  background: var(--danger-bg);
+  color: var(--danger);
+  border: 1px solid var(--border-1);
   border-radius: 7px;
   padding: 7px 10px;
   font-size: 12px;
 }
 
-@media (max-width: 440px) {
+@media (max-width: 639px) {
+  .kanban-board {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 480px) {
   .metrics-bar {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

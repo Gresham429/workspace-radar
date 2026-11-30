@@ -13,7 +13,7 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "Write|Edit|MultiEdit|Bash|apply_patch",
+        "matcher": "Write|Edit|MultiEdit|Bash|apply_patch|TodoWrite|update_plan|update_steps",
         "hooks": [
           {
             "type": "command",
