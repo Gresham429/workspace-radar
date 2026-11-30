@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { mapFileToWorkspace, scanProjectWorkspaces } from './scanner.mjs';
+import { extractStructuredSessionActivity, resolveSessionTranscriptPath } from './session-sync.mjs';
 
 function toPosix(p) {
   return p.split(path.sep).join('/');
@@ -264,6 +265,7 @@ export function addTask(projectRoot, sessionId, title, workspaces = [], status =
       : [],
     updatedAt: now,
   });
+  session.manualTaskEditAt = Date.now();
   session.updatedAt = now;
   saveProjectState(dataDir, resolvedRoot, state);
   return getProjectSnapshot(resolvedRoot, session.sessionId, dataDir);
@@ -282,6 +284,7 @@ export function toggleTaskStatus(projectRoot, sessionId, taskId, nextStatus, dat
       task.status = task.status === 'done' ? 'todo' : task.status === 'todo' ? 'in_progress' : 'done';
     }
     task.updatedAt = new Date().toISOString();
+    session.manualTaskEditAt = Date.now();
     session.updatedAt = task.updatedAt;
     saveProjectState(dataDir, resolvedRoot, state);
   }
@@ -294,6 +297,7 @@ export function deleteTask(projectRoot, sessionId, taskId, dataDirInput) {
   const state = loadProjectState(dataDir, resolvedRoot);
   const session = ensureSession(state, sessionId);
   session.tasks = session.tasks.filter((t) => t.id !== taskId);
+  session.manualTaskEditAt = Date.now();
   session.updatedAt = new Date().toISOString();
   saveProjectState(dataDir, resolvedRoot, state);
   return getProjectSnapshot(resolvedRoot, session.sessionId, dataDir);
@@ -330,15 +334,94 @@ export function resolveDefaultProject(dataDirInput) {
 }
 
 /**
+ * Backfill prior steps, focus, and edited files for already-running sessions from local logs.
+ * Only stores numeric mtimeMs and structured file/task items; never stores transcript paths.
+ */
+export function backfillSessionFromTranscript(
+  projectRoot,
+  sessionId,
+  explicitTranscriptPath,
+  dataDirInput,
+) {
+  if (!projectRoot || !sessionId || sessionId === 'default') return false;
+  const transcriptPath = resolveSessionTranscriptPath(sessionId, explicitTranscriptPath);
+  if (!transcriptPath) return false;
+
+  const dataDir = resolveDataDir(dataDirInput);
+  const resolvedRoot = path.resolve(projectRoot);
+  const state = loadProjectState(dataDir, resolvedRoot);
+  const existingSession = state.sessions[sessionId];
+  const lastSyncedMtimeMs = existingSession?.lastSyncedMtimeMs || 0;
+
+  let stat;
+  try {
+    stat = fs.statSync(transcriptPath);
+  } catch {
+    return false;
+  }
+  if (stat.mtimeMs <= lastSyncedMtimeMs) {
+    return false;
+  }
+
+  const activity = extractStructuredSessionActivity(transcriptPath, resolvedRoot);
+  if (!activity) return false;
+
+  const session = ensureSession(state, sessionId);
+  const now = new Date().toISOString();
+  const scan = scanProjectWorkspaces(resolvedRoot);
+
+  for (const item of activity.files) {
+    const norm = normalizeRelativeFile(resolvedRoot, item.path);
+    if (!norm) continue;
+    const workspaceId = mapFileToWorkspace(resolvedRoot, norm.absPath, scan.workspaces);
+    const existing = session.touchedFiles[norm.relPath];
+    if (!existing) {
+      session.touchedFiles[norm.relPath] = {
+        relPath: norm.relPath,
+        absPath: norm.absPath,
+        workspaceId,
+        action: item.action || 'edit',
+        touchCount: 1,
+        firstTouchedAt: now,
+        lastTouchedAt: now,
+      };
+    }
+  }
+
+  if (activity.focus) {
+    session.summary = activity.focus;
+  }
+
+  const manualEditAt = session.manualTaskEditAt || 0;
+  if (Array.isArray(activity.tasks) && activity.tasks.length > 0 && activity.mtimeMs > manualEditAt) {
+    session.tasks = activity.tasks.map((t) => ({
+      id: makeTaskId(),
+      title: t.title,
+      status: normalizeTaskStatus(t.status),
+      workspaces: Array.isArray(t.workspaces) ? t.workspaces : [],
+      updatedAt: now,
+    }));
+  }
+
+  session.lastSyncedMtimeMs = activity.mtimeMs;
+  session.updatedAt = now;
+  saveProjectState(dataDir, resolvedRoot, state);
+  return true;
+}
+
+/**
  * Build the combined workspace + current-session change + task snapshot.
  */
 export function getProjectSnapshot(projectRoot, sessionId, dataDirInput) {
   const dataDir = resolveDataDir(dataDirInput);
   const resolvedRoot = path.resolve(projectRoot);
+  const preState = loadProjectState(dataDir, resolvedRoot);
+  const effectiveSessionId = sessionId || preState.activeSessionId || 'default';
+
+  backfillSessionFromTranscript(resolvedRoot, effectiveSessionId, null, dataDir);
+
   const scan = scanProjectWorkspaces(resolvedRoot);
   const state = loadProjectState(dataDir, resolvedRoot);
-
-  const effectiveSessionId = sessionId || state.activeSessionId || 'default';
   const session = state.sessions[effectiveSessionId] || {
     sessionId: effectiveSessionId,
     startedAt: null,
@@ -419,6 +502,7 @@ export function getProjectSnapshot(projectRoot, sessionId, dataDirInput) {
 
   return {
     projectRoot: scan.projectRoot,
+    displayPath: scan.displayPath,
     projectName: scan.projectName,
     generatedAt: scan.generatedAt,
     configPath: scan.configPath,

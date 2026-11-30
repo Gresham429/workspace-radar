@@ -1,39 +1,22 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { scanProjectWorkspaces } from './scanner.mjs';
-import { isPluginInstallDir, recordSessionStart, recordTouchedFiles, syncSessionPlan } from './tracker.mjs';
-
-const FILE_PATH_KEYS = [
-  'Path',
-  'path',
-  'file_path',
-  'filePath',
-  'TargetFile',
-  'targetFile',
-  'AbsolutePath',
-  'absolutePath',
-  'TargetPath',
-  'targetPath',
-];
-
-const MUTATING_FILE_TOOLS = new Set([
-  'write_file',
-  'edit_file',
-  'write_to_file',
-  'replace_file_content',
-  'multi_replace_file_content',
-  'delete_file',
-  'write',
-  'edit',
-  'multiedit',
-  'apply_patch',
-  'create_file',
-]);
+import {
+  extractFilePathsFromArgs,
+  extractFocusFromArgs,
+  extractTasksFromArgs,
+  FOCUS_TOOLS,
+  STEP_TOOLS,
+} from './session-sync.mjs';
+import {
+  backfillSessionFromTranscript,
+  isPluginInstallDir,
+  recordSessionStart,
+  recordTouchedFiles,
+  syncSessionPlan,
+} from './tracker.mjs';
 
 const SHELL_TOOLS = new Set(['run_command', 'bash', 'shell', 'exec_command']);
-const STEP_TOOLS = new Set(['update_steps', 'update_plan', 'todo_write', 'todowrite']);
-const FOCUS_TOOLS = new Set(['update_focus']);
 
 function findGitTopLevel(dirPath) {
   try {
@@ -92,7 +75,7 @@ function resolveProjectRoot(payload, extractedFiles = []) {
 
 /**
  * Normalize Antigravity (camelCase) and Codex/Claude (snake_case) hook payloads.
- * Deliberately ignores prompt text, model names, and transcript paths.
+ * Deliberately ignores prompt text, model names, and transcript paths for storage.
  */
 export function normalizeHookPayload(raw = {}) {
   const eventName = raw.hookEventName || raw.hook_event_name || '';
@@ -137,107 +120,6 @@ function collectModifiedFilesFromGit(projectRoot) {
   }
 }
 
-function extractFilesFromToolArgs(toolName, toolArgs, projectRoot) {
-  const lowerName = toolName.toLowerCase();
-  const files = [];
-
-  if (MUTATING_FILE_TOOLS.has(lowerName) || lowerName.includes('write') || lowerName.includes('edit')) {
-    const action = lowerName.includes('write') || lowerName.includes('create') ? 'write' : 'edit';
-    for (const key of FILE_PATH_KEYS) {
-      const val = toolArgs[key];
-      if (typeof val === 'string' && val.trim()) {
-        files.push({ path: val.trim(), action });
-      }
-    }
-    if (Array.isArray(toolArgs.files)) {
-      for (const f of toolArgs.files) {
-        if (typeof f === 'string' && f.trim()) {
-          files.push({ path: f.trim(), action });
-        } else if (f && typeof f.path === 'string' && f.path.trim()) {
-          files.push({ path: f.path.trim(), action });
-        }
-      }
-    }
-    if (typeof toolArgs.patch === 'string') {
-      const matches = toolArgs.patch.matchAll(/^\*\*\* (?:Update|Add|Delete) File: (.+)$/gm);
-      for (const match of matches) {
-        files.push({ path: match[1].trim(), action });
-      }
-    }
-  } else if (SHELL_TOOLS.has(lowerName) && projectRoot) {
-    files.push(...collectModifiedFilesFromGit(projectRoot));
-  }
-
-  return files;
-}
-
-function normalizeStepStatus(raw) {
-  const s = String(raw || '').trim().toLowerCase();
-  if (s === 'done' || s === 'completed' || s === 'complete') return 'done';
-  if (s === 'in_progress' || s === 'doing' || s === 'active') return 'in_progress';
-  return 'todo';
-}
-
-function escapeRegex(str) {
-  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-function matchesWorkspaceTerm(titleLower, term) {
-  const t = String(term || '').trim().toLowerCase();
-  if (t.length < 2) return false;
-  if (t.includes('/')) {
-    return titleLower.includes(t);
-  }
-  if (/^[a-z0-9_-]+$/i.test(t)) {
-    return new RegExp(`(^|[^a-z0-9_])${escapeRegex(t)}($|[^a-z0-9_])`, 'i').test(titleLower);
-  }
-  return titleLower.includes(t);
-}
-
-function inferTaskWorkspaces(title, workspaces) {
-  const titleLower = String(title || '').toLowerCase();
-  const matched = [];
-  for (const ws of workspaces) {
-    if (!ws || ws.id === '.') continue;
-    const base = ws.id.split('/').pop();
-    if (
-      matchesWorkspaceTerm(titleLower, ws.id) ||
-      matchesWorkspaceTerm(titleLower, base) ||
-      matchesWorkspaceTerm(titleLower, ws.name)
-    ) {
-      matched.push(ws.id);
-    }
-  }
-  return Array.from(new Set(matched));
-}
-
-function extractTasksFromToolArgs(toolArgs, projectRoot) {
-  const rawList = Array.isArray(toolArgs.steps)
-    ? toolArgs.steps
-    : Array.isArray(toolArgs.todos)
-      ? toolArgs.todos
-      : Array.isArray(toolArgs.plan)
-        ? toolArgs.plan
-        : null;
-  if (!rawList) return null;
-
-  const workspaces = projectRoot ? scanProjectWorkspaces(projectRoot).workspaces : [];
-  const tasks = [];
-  for (const item of rawList) {
-    if (!item || typeof item !== 'object') continue;
-    const title = String(item.title ?? item.content ?? item.step ?? '').trim();
-    if (!title) continue;
-    tasks.push({
-      title,
-      status: normalizeStepStatus(item.status),
-      workspaces: Array.isArray(item.workspaces) && item.workspaces.length > 0
-        ? item.workspaces
-        : inferTaskWorkspaces(title, workspaces),
-    });
-  }
-  return tasks;
-}
-
 /**
  * Process a single hook payload and update session tracking state.
  */
@@ -250,6 +132,12 @@ export function handleHookEvent(rawPayload, dataDirInput) {
       return { handled: false };
     }
     recordSessionStart(projectRoot, normalized.sessionId, dataDirInput);
+    backfillSessionFromTranscript(
+      projectRoot,
+      normalized.sessionId,
+      normalized.rawPayload.transcriptPath,
+      dataDirInput,
+    );
     return { handled: true, eventName: normalized.eventName };
   }
 
@@ -259,7 +147,7 @@ export function handleHookEvent(rawPayload, dataDirInput) {
 
     if (STEP_TOOLS.has(lowerName)) {
       if (!initialRoot) return { handled: false };
-      const tasks = extractTasksFromToolArgs(normalized.toolArgs, initialRoot);
+      const tasks = extractTasksFromArgs(normalized.toolArgs, initialRoot);
       if (tasks) {
         syncSessionPlan(initialRoot, normalized.sessionId, { tasks, replaceTasks: true }, dataDirInput);
         return { handled: true, eventName: 'PostToolUse', taskCount: tasks.length };
@@ -269,7 +157,7 @@ export function handleHookEvent(rawPayload, dataDirInput) {
 
     if (FOCUS_TOOLS.has(lowerName)) {
       if (!initialRoot) return { handled: false };
-      const focus = typeof normalized.toolArgs.focus === 'string' ? normalized.toolArgs.focus.trim() : '';
+      const focus = extractFocusFromArgs(normalized.toolArgs);
       if (focus) {
         syncSessionPlan(initialRoot, normalized.sessionId, { summary: focus }, dataDirInput);
         return { handled: true, eventName: 'PostToolUse', focusUpdated: true };
@@ -277,11 +165,10 @@ export function handleHookEvent(rawPayload, dataDirInput) {
       return { handled: false };
     }
 
-    const files = extractFilesFromToolArgs(
-      normalized.toolName,
-      normalized.toolArgs,
-      initialRoot,
-    );
+    const files = extractFilePathsFromArgs(normalized.toolName, normalized.toolArgs);
+    if (files.length === 0 && SHELL_TOOLS.has(lowerName) && initialRoot) {
+      files.push(...collectModifiedFilesFromGit(initialRoot));
+    }
     const projectRoot = initialRoot || resolveProjectRoot(normalized.rawPayload, files);
     if (!projectRoot) {
       return { handled: false };

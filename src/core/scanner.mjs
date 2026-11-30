@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { DEFAULT_IGNORE, loadWorkspaceConfig, normalizeWorkspaceId } from './config.mjs';
@@ -44,10 +45,51 @@ function isIgnored(name, ignoreSet) {
   return ignoreSet.has(name);
 }
 
+const ROLE_LABELS = {
+  figures: 'Figures & charts',
+  figs: 'Figures & charts',
+  plots: 'Plots & figures',
+  sections: 'Document sections',
+  chapters: 'Document chapters',
+  tables: 'Data & LaTeX tables',
+  src: 'Core source modules',
+  lib: 'Shared library code',
+  core: 'Core engine modules',
+  test: 'Test suite',
+  tests: 'Test suite',
+  scripts: 'Automation & build scripts',
+  bin: 'CLI & binary wrappers',
+  docs: 'Documentation',
+  assets: 'Static assets & icons',
+  adapters: 'Host & platform adapters',
+  data: 'Datasets & inputs',
+  datasets: 'Datasets & benchmarks',
+  experiments: 'Experiments & runs',
+  exp: 'Experiments & runs',
+  web: 'Frontend web app',
+  frontend: 'Frontend UI',
+  ui: 'Interactive UI',
+  api: 'Backend API service',
+  server: 'Server implementation',
+  backend: 'Backend service',
+  rules: 'Agent rules',
+  skills: 'Agent skills',
+};
+
+export function formatDisplayPath(absPath) {
+  const resolved = path.resolve(absPath);
+  const home = os.homedir();
+  if (resolved === home) return '~';
+  if (resolved.startsWith(home + path.sep)) {
+    return `~/${toPosix(resolved.slice(home.length + 1))}`;
+  }
+  return resolved;
+}
+
 function readFirstSummaryLine(dirPath) {
   const pkg = safeReadJson(path.join(dirPath, 'package.json'));
   if (pkg && typeof pkg.description === 'string' && pkg.description.trim()) {
-    return pkg.description.trim().slice(0, 140);
+    return { text: pkg.description.trim().slice(0, 140), source: 'package' };
   }
 
   for (const readmeName of ['README.md', 'README.MD', 'readme.md', 'README']) {
@@ -67,14 +109,63 @@ function readFirstSummaryLine(dirPath) {
           continue;
         }
         if (clean.length >= 6) {
-          return clean.length > 140 ? `${clean.slice(0, 137)}...` : clean;
+          return { text: clean.length > 140 ? `${clean.slice(0, 137)}...` : clean, source: 'readme' };
         }
       }
     } catch {
       // Ignore unreadable README
     }
   }
-  return '';
+  return { text: '', source: 'none' };
+}
+
+function inferFolderDescription(absPath, relPath, kind, ignoreSet) {
+  const entries = safeReaddir(absPath).filter((e) => !isIgnored(e.name, ignoreSet));
+  const files = entries.filter((e) => e.isFile()).sort((a, b) => a.name.localeCompare(b.name));
+  const dirs = entries.filter((e) => e.isDirectory()).sort((a, b) => a.name.localeCompare(b.name));
+
+  // If a subfolder only wraps nested directories (e.g., skills/<name>), peek one level
+  const extCounts = new Map();
+  for (const f of files) {
+    const ext = path.extname(f.name).toLowerCase() || 'file';
+    extCounts.set(ext, (extCounts.get(ext) || 0) + 1);
+  }
+  const topExt = [...extCounts.entries()].sort((a, b) => b[1] - a[1])[0];
+
+  const baseName = relPath === '.' ? '' : path.basename(relPath).toLowerCase();
+  const roleLabel =
+    ROLE_LABELS[baseName] ||
+    (kind === 'git-repo'
+      ? 'Nested Git repository'
+      : kind === 'package'
+        ? 'Workspace package'
+        : kind === 'root'
+          ? 'Project root'
+          : 'Project module');
+
+  const countParts = [];
+  if (files.length > 0) {
+    if (topExt && topExt[0] !== 'file' && topExt[1] >= Math.ceil(files.length * 0.6)) {
+      countParts.push(`${files.length} ${topExt[0]} file${files.length > 1 ? 's' : ''}`);
+    } else {
+      countParts.push(`${files.length} file${files.length > 1 ? 's' : ''}`);
+    }
+  }
+  if (dirs.length > 0) {
+    countParts.push(`${dirs.length} subdir${dirs.length > 1 ? 's' : ''}`);
+  }
+
+  const samples = [...files.slice(0, 3).map((f) => f.name)];
+  if (samples.length < 3 && dirs.length > 0) {
+    samples.push(...dirs.slice(0, 3 - samples.length).map((d) => `${d.name}/`));
+  }
+
+  const countText = countParts.length > 0 ? countParts.join(', ') : 'empty';
+  const sampleText = samples.length > 0 ? ` (${samples.join(', ')})` : '';
+  return {
+    description: `${roleLabel} · ${countText}${sampleText}`.slice(0, 160),
+    fileCount: files.length,
+  };
 }
 
 function runGit(cwd, args) {
@@ -314,14 +405,34 @@ export function scanProjectWorkspaces(projectRoot) {
     const pkg = safeReadJson(path.join(absPath, 'package.json'));
     const defaultName = id === '.' ? `${rootName} (Root)` : (pkg?.name || path.basename(absPath));
     const git = collectGitInfo(absPath);
+    const inferred = inferFolderDescription(absPath, id, kind, ignoreSet);
+
+    let description = '';
+    let descriptionSource = 'none';
+    if (meta.description !== undefined && String(meta.description).trim()) {
+      description = String(meta.description).trim();
+      descriptionSource = 'config';
+    } else {
+      const readmeSummary = readFirstSummaryLine(absPath);
+      if (readmeSummary.text) {
+        description = readmeSummary.text;
+        descriptionSource = readmeSummary.source;
+      } else {
+        description = inferred.description;
+        descriptionSource = 'auto';
+      }
+    }
 
     workspaces.push({
       id,
       name: meta.name || defaultName,
       relPath: id,
       absPath,
+      displayPath: formatDisplayPath(absPath),
       group: meta.group || (id === '.' ? 'Root' : 'Workspaces'),
-      description: meta.description !== undefined ? meta.description : readFirstSummaryLine(absPath),
+      description,
+      descriptionSource,
+      fileCount: inferred.fileCount,
       pinned: Boolean(meta.pinned),
       kind,
       git,
@@ -338,6 +449,7 @@ export function scanProjectWorkspaces(projectRoot) {
 
   return {
     projectRoot: resolvedRoot,
+    displayPath: formatDisplayPath(resolvedRoot),
     projectName: rootName,
     generatedAt: new Date().toISOString(),
     configPath,

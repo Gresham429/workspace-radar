@@ -7,6 +7,16 @@ import { z } from 'zod';
 
 const ToggleResultSchema = z.object({ isError: z.boolean().optional() }).passthrough();
 
+const HUE_PALETTE = [
+  'var(--hue-indigo)',
+  'var(--hue-sky)',
+  'var(--hue-teal)',
+  'var(--hue-amber)',
+  'var(--hue-violet)',
+  'var(--hue-emerald)',
+  'var(--hue-rose)',
+];
+
 const ICONS = {
   grid: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>',
   pulse: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>',
@@ -26,6 +36,7 @@ const state = {
   expanded: new Set(),
   editingWs: null,
   canUpdateContext: false,
+  hueMap: new Map(),
 };
 
 const app = new App({ name: 'Workspace Radar', version: '0.1.0' }, {});
@@ -37,6 +48,9 @@ const el = {
   pathDrawer: document.getElementById('path-drawer'),
   drawerPathInput: document.getElementById('drawer-path-input'),
   refreshBtn: document.getElementById('refresh-btn'),
+  projectPathBar: document.getElementById('project-path-bar'),
+  projectPathText: document.getElementById('project-path-text'),
+  copyProjectPathBtn: document.getElementById('copy-project-path-btn'),
   errorBanner: document.getElementById('error-banner'),
   metricsBar: document.getElementById('metrics-bar'),
   focusBanner: document.getElementById('focus-banner'),
@@ -69,6 +83,38 @@ function escapeHtml(value) {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
+}
+
+function getWorkspaceHue(wsId) {
+  if (state.hueMap.has(wsId)) return state.hueMap.get(wsId);
+  let hash = 0;
+  for (let i = 0; i < wsId.length; i += 1) {
+    hash = (hash * 31 + wsId.charCodeAt(i)) >>> 0;
+  }
+  return HUE_PALETTE[hash % HUE_PALETTE.length];
+}
+
+function rebuildHueMap(workspaces = []) {
+  state.hueMap.clear();
+  workspaces.forEach((ws, idx) => {
+    state.hueMap.set(ws.id, HUE_PALETTE[idx % HUE_PALETTE.length]);
+  });
+}
+
+async function copyText(text, btnEl) {
+  if (!text) return;
+  try {
+    await navigator.clipboard.writeText(text);
+    if (btnEl) {
+      const prev = btnEl.textContent;
+      btnEl.textContent = 'Copied';
+      setTimeout(() => {
+        btnEl.textContent = prev;
+      }, 1200);
+    }
+  } catch {
+    // Clipboard unavailable
+  }
 }
 
 function toFileUri(absPath) {
@@ -121,6 +167,7 @@ async function callAppTool(name, args) {
 function setSnapshot(snapshot) {
   if (!snapshot) return;
   state.snapshot = snapshot;
+  rebuildHueMap(snapshot.workspaces || []);
   if (state.expanded.size === 0 && Array.isArray(snapshot.workspaces)) {
     const touched = snapshot.workspaces.filter((w) => w.touchedInSession);
     for (const ws of touched.slice(0, 4)) {
@@ -192,29 +239,29 @@ function renderMetrics(snapshot) {
       val: c.totalWorkspaces ?? 0,
       lbl: 'Workspaces',
       icon: ICONS.grid,
-      tone: 'tone-muted',
-      cardClass: '',
+      tone: 'tone-indigo',
+      cardClass: 'tone-indigo',
     },
     {
       val: c.touchedWorkspaces ?? 0,
       lbl: 'Session Touched',
       icon: ICONS.pulse,
-      tone: (c.touchedWorkspaces ?? 0) > 0 ? 'tone-accent' : 'tone-muted',
-      cardClass: (c.touchedWorkspaces ?? 0) > 0 ? 'active-accent' : '',
+      tone: 'tone-sky',
+      cardClass: `tone-sky${(c.touchedWorkspaces ?? 0) > 0 ? ' active-accent' : ''}`,
     },
     {
       val: c.dirtyWorkspaces ?? 0,
       lbl: 'Git Dirty',
       icon: ICONS.branch,
-      tone: (c.dirtyWorkspaces ?? 0) > 0 ? 'tone-warn' : 'tone-muted',
-      cardClass: (c.dirtyWorkspaces ?? 0) > 0 ? 'active-warn' : '',
+      tone: 'tone-amber',
+      cardClass: `tone-amber${(c.dirtyWorkspaces ?? 0) > 0 ? ' active-warn' : ''}`,
     },
     {
       val: `${doneTasks}/${totalTasks}`,
       lbl: 'Tasks Done',
       icon: ICONS.check,
-      tone: doneTasks > 0 ? 'tone-ok' : 'tone-muted',
-      cardClass: '',
+      tone: 'tone-emerald',
+      cardClass: 'tone-emerald',
       progress: totalTasks > 0 ? pct : null,
     },
   ];
@@ -247,6 +294,7 @@ function filterWorkspaces(workspaces) {
     const inHeader =
       ws.name.toLowerCase().includes(q) ||
       ws.relPath.toLowerCase().includes(q) ||
+      (ws.displayPath || '').toLowerCase().includes(q) ||
       (ws.description || '').toLowerCase().includes(q);
     if (inHeader) return true;
     const inSessionFiles = (ws.sessionFiles || []).some((f) => f.relPath.toLowerCase().includes(q));
@@ -294,8 +342,10 @@ function renderWorkspaces(snapshot) {
   }
 
   for (const ws of filtered) {
+    const hue = getWorkspaceHue(ws.id);
     const card = document.createElement('div');
     card.className = `ws-card${ws.touchedInSession ? ' touched' : ''}`;
+    card.style.setProperty('--ws-hue', hue);
     const isExpanded = state.expanded.has(ws.id);
 
     const header = document.createElement('div');
@@ -322,7 +372,7 @@ function renderWorkspaces(snapshot) {
     info.className = 'ws-info';
 
     const branchBadge = ws.git?.branch
-      ? `<span class="badge badge-muted">${ICONS.branch}${escapeHtml(ws.git.branch)}</span>`
+      ? `<span class="badge badge-branch">${ICONS.branch}${escapeHtml(ws.git.branch)}</span>`
       : '';
     const touchedBadge = ws.touchedInSession
       ? `<span class="badge badge-accent">${ws.sessionFileCount} session</span>`
@@ -336,14 +386,39 @@ function renderWorkspaces(snapshot) {
         ? `<span class="badge badge-ok">${ws.linkedTasks.length} task${ws.linkedTasks.length > 1 ? 's' : ''}</span>`
         : '';
 
+    const pathText = ws.displayPath || ws.absPath || ws.relPath;
+    const descTag =
+      ws.descriptionSource === 'config'
+        ? 'note'
+        : ws.descriptionSource === 'auto'
+          ? 'auto'
+          : '';
+
     info.innerHTML = `
       <div class="ws-title-row">
         <span class="ws-name">${escapeHtml(ws.name)}</span>
-        <span class="ws-path">${escapeHtml(ws.relPath)}</span>
         ${touchedBadge}${dirtyBadge}${branchBadge}${taskCountBadge}
       </div>
-      ${ws.description ? `<div class="ws-desc">${escapeHtml(ws.description)}</div>` : ''}
+      <div class="ws-local-path-row">
+        <code class="ws-local-path" title="${escapeHtml(ws.absPath || pathText)}">${escapeHtml(pathText)}</code>
+      </div>
+      ${
+        ws.description
+          ? `<div class="ws-desc-row">${descTag ? `<span class="ws-desc-tag">${descTag}</span>` : ''}<span class="ws-desc">${escapeHtml(ws.description)}</span></div>`
+          : ''
+      }
     `;
+
+    const pathRow = info.querySelector('.ws-local-path-row');
+    if (pathRow && ws.absPath) {
+      const copyBtn = document.createElement('button');
+      copyBtn.type = 'button';
+      copyBtn.className = 'ws-copy-btn';
+      copyBtn.textContent = 'Copy';
+      copyBtn.title = `Copy ${ws.absPath}`;
+      copyBtn.addEventListener('click', () => copyText(ws.absPath, copyBtn));
+      pathRow.appendChild(copyBtn);
+    }
 
     main.appendChild(chev);
     main.appendChild(kindIcon);
@@ -487,21 +562,21 @@ function renderKanban(snapshot) {
   }
 
   const lanes = [
-    { key: 'in_progress', title: 'Doing', dotClass: 'doing' },
-    { key: 'todo', title: 'Next', dotClass: 'next' },
-    { key: 'done', title: 'Done', dotClass: 'done' },
+    { key: 'in_progress', title: 'Doing', laneClass: 'lane-doing' },
+    { key: 'todo', title: 'Next', laneClass: 'lane-next' },
+    { key: 'done', title: 'Done', laneClass: 'lane-done' },
   ];
 
   for (const lane of lanes) {
     const laneTasks = tasks.filter((t) => t.status === lane.key);
     const col = document.createElement('div');
-    col.className = 'kanban-col';
+    col.className = `kanban-col ${lane.laneClass}`;
 
     const head = document.createElement('div');
     head.className = 'kanban-col-head';
     head.innerHTML = `
-      <span class="kanban-col-title"><span class="lane-dot ${lane.dotClass}"></span>${lane.title}</span>
-      <span class="badge badge-muted">${laneTasks.length}</span>
+      <span class="kanban-col-title"><span class="lane-dot"></span>${lane.title}</span>
+      <span class="lane-count">${laneTasks.length}</span>
     `;
     col.appendChild(head);
 
@@ -549,7 +624,8 @@ function renderKanban(snapshot) {
         tags.className = 'kanban-tags';
         for (const wsId of task.workspaces || []) {
           const chip = document.createElement('span');
-          chip.className = 'badge badge-accent';
+          chip.className = 'ws-chip';
+          chip.style.setProperty('--chip-hue', getWorkspaceHue(wsId));
           chip.textContent = wsId;
           tags.appendChild(chip);
         }
@@ -587,7 +663,7 @@ function render() {
   renderMetrics(snapshot);
 
   if (snapshot.session?.summary) {
-    el.focusBanner.textContent = snapshot.session.summary;
+    el.focusBanner.innerHTML = `<span class="focus-tag">Focus</span><span>${escapeHtml(snapshot.session.summary)}</span>`;
     el.focusBanner.classList.remove('hidden');
   } else {
     el.focusBanner.classList.add('hidden');
@@ -595,6 +671,7 @@ function render() {
 
   if (snapshot.empty || !snapshot.projectRoot) {
     el.emptyState.classList.remove('hidden');
+    el.projectPathBar.classList.add('hidden');
     el.metricsBar.classList.add('hidden');
     el.controlsBar.classList.add('hidden');
     el.workspacesSection.classList.add('hidden');
@@ -603,6 +680,9 @@ function render() {
   }
 
   el.emptyState.classList.add('hidden');
+  el.projectPathBar.classList.remove('hidden');
+  el.projectPathText.textContent = snapshot.displayPath || snapshot.projectRoot;
+  el.projectPathText.title = snapshot.projectRoot;
   el.metricsBar.classList.remove('hidden');
   el.controlsBar.classList.remove('hidden');
   el.workspacesSection.classList.remove('hidden');
@@ -624,6 +704,12 @@ for (const btn of document.querySelectorAll('.tab')) {
 el.searchInput.addEventListener('input', (e) => {
   state.query = e.target.value || '';
   render();
+});
+
+el.copyProjectPathBtn.addEventListener('click', () => {
+  if (state.snapshot?.projectRoot) {
+    copyText(state.snapshot.projectRoot, el.copyProjectPathBtn);
+  }
 });
 
 el.refreshBtn.addEventListener('click', () =>

@@ -40,6 +40,16 @@
         </div>
       </header>
 
+      <div id="project-path-bar" class="project-path-bar hidden">
+        <span class="path-bar-icon" aria-hidden="true">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+          </svg>
+        </span>
+        <code id="project-path-text" class="project-path-text"></code>
+        <button id="copy-project-path-btn" type="button" class="mini-btn" title="Copy local path">Copy</button>
+      </div>
+
       <form id="path-drawer" class="path-drawer hidden">
         <input id="drawer-path-input" type="text" placeholder="/path/to/another/project" required />
         <button type="submit" class="primary-btn">Open</button>

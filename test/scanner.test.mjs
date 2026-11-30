@@ -84,3 +84,31 @@ test('skips language switcher lines when reading README summary', () => {
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('infers role-aware folder descriptions and local displayPath when README is absent', () => {
+  const root = makeTempDir('workspace-radar-infer-');
+  try {
+    fs.mkdirSync(path.join(root, 'figures'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'sections'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'tables'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'figures/a800-qps.tex'), '% fig\n');
+    fs.writeFileSync(path.join(root, 'figures/build.pdf'), 'pdf\n');
+    fs.writeFileSync(path.join(root, 'sections/01-intro.tex'), '\\section{Intro}\n');
+    fs.writeFileSync(path.join(root, 'tables/profiling.tex'), '\\begin{tabular}\n');
+
+    const scan = scanProjectWorkspaces(root);
+    const figs = scan.workspaces.find((w) => w.id === 'figures');
+    const secs = scan.workspaces.find((w) => w.id === 'sections');
+    const tbls = scan.workspaces.find((w) => w.id === 'tables');
+
+    assert.equal(figs.descriptionSource, 'auto');
+    assert.match(figs.description, /Figures & charts/);
+    assert.match(figs.description, /a800-qps\.tex/);
+    assert.ok(figs.displayPath.endsWith('/figures'));
+
+    assert.match(secs.description, /Document sections/);
+    assert.match(tbls.description, /Data & LaTeX tables/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

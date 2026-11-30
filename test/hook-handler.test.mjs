@@ -5,7 +5,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
 import { handleHookEvent } from '../src/core/hook-handler.mjs';
-import { getProjectSnapshot, resolveDefaultProject } from '../src/core/tracker.mjs';
+import { backfillSessionFromTranscript, getProjectSnapshot, resolveDefaultProject } from '../src/core/tracker.mjs';
 
 function makeTempDir(prefix) {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -198,5 +198,87 @@ test('auto-syncs tasks and focus from update_steps, update_focus, and TodoWrite 
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
     fs.rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
+test('parses JSON-stringified steps and backfills prior transcript activity without saving prompts', () => {
+  const root = makeTempDir('workspace-radar-backfill-');
+  const dataDir = makeTempDir('workspace-radar-backfill-data-');
+  const transcriptDir = makeTempDir('workspace-radar-transcript-');
+  try {
+    fs.mkdirSync(path.join(root, 'figures'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'sections'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'figures/plot.py'), 'print(1)\n');
+    fs.writeFileSync(path.join(root, 'sections/intro.tex'), '\\section{Intro}\n');
+
+    const stringifiedRes = handleHookEvent(
+      {
+        conversationId: 'conv-str',
+        workspacePaths: [root],
+        hookEventName: 'PostToolUse',
+        toolCall: {
+          name: 'update_steps',
+          args: {
+            steps: JSON.stringify([{ title: 'Generate figures plot', status: 'in_progress' }]),
+          },
+        },
+      },
+      dataDir,
+    );
+    assert.equal(stringifiedRes.handled, true);
+    assert.equal(stringifiedRes.taskCount, 1);
+
+    const transcriptPath = path.join(transcriptDir, 'transcript.jsonl');
+    const lines = [
+      JSON.stringify({
+        type: 'user',
+        content: 'SECRET_USER_PROMPT_MUST_NOT_LEAK',
+        model: 'SECRET_MODEL_MUST_NOT_LEAK',
+      }),
+      JSON.stringify({
+        type: 'assistant',
+        tool_calls: [
+          {
+            name: 'update_focus',
+            args: { focus: JSON.stringify('Writing figures and intro') },
+          },
+          {
+            name: 'edit_file',
+            args: { Path: JSON.stringify(path.join(root, 'sections/intro.tex')) },
+          },
+          {
+            name: 'update_steps',
+            args: {
+              steps: JSON.stringify([
+                { title: 'Render figures chart', status: 'done' },
+                { title: 'Revise sections/intro', status: 'in_progress' },
+              ]),
+            },
+          },
+        ],
+      }),
+    ];
+    fs.writeFileSync(transcriptPath, `${lines.join('\n')}\n`);
+
+    const backfilled = backfillSessionFromTranscript(root, 'conv-backfill-1234', transcriptPath, dataDir);
+    assert.equal(backfilled, true);
+
+    const snap = getProjectSnapshot(root, 'conv-backfill-1234', dataDir);
+    assert.equal(snap.session.summary, 'Writing figures and intro');
+    assert.equal(snap.counts.touchedWorkspaces, 1);
+    assert.equal(snap.counts.totalTasks, 2);
+    assert.equal(snap.counts.doneTasks, 1);
+    assert.deepEqual(snap.session.tasks[0].workspaces, ['figures']);
+    assert.deepEqual(snap.session.tasks[1].workspaces, ['sections']);
+
+    const projectFiles = fs.readdirSync(path.join(dataDir, 'projects'));
+    const rawSaved = fs.readFileSync(path.join(dataDir, 'projects', projectFiles[0]), 'utf8');
+    assert.equal(rawSaved.includes('SECRET_USER_PROMPT_MUST_NOT_LEAK'), false);
+    assert.equal(rawSaved.includes('SECRET_MODEL_MUST_NOT_LEAK'), false);
+    assert.equal(rawSaved.includes(transcriptPath), false);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(dataDir, { recursive: true, force: true });
+    fs.rmSync(transcriptDir, { recursive: true, force: true });
   }
 });
