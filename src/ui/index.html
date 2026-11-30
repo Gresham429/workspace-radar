@@ -93,8 +93,15 @@
         <section id="workspaces-section" class="section hidden">
           <div class="section-head">
             <h3 id="workspaces-heading">Workspaces</h3>
-            <span id="workspaces-summary" class="badge badge-muted">0</span>
+            <div class="section-head-actions">
+              <button id="add-folder-btn" type="button" class="mini-btn">+ Add Folder</button>
+              <span id="workspaces-summary" class="badge badge-muted">0</span>
+            </div>
           </div>
+          <form id="add-folder-form" class="path-drawer hidden">
+            <input id="add-folder-input" type="text" placeholder="/path/to/folder" required />
+            <button id="add-folder-submit-btn" type="submit" class="primary-btn">Add</button>
+          </form>
           <div id="workspaces-list" class="workspaces-list"></div>
         </section>
 

@@ -169,7 +169,7 @@ export function handleHookEvent(rawPayload, dataDirInput) {
       if (!initialRoot) return { handled: false };
       const tasks = extractTasksFromArgs(normalized.toolArgs, initialRoot);
       if (tasks) {
-        syncSessionPlan(initialRoot, normalized.sessionId, { tasks, replaceTasks: true }, dataDirInput);
+        syncSessionPlan(initialRoot, normalized.sessionId, { tasks, replaceTasks: true, workspacePaths }, dataDirInput);
         return { handled: true, eventName: 'PostToolUse', taskCount: tasks.length };
       }
       return { handled: false };
@@ -179,7 +179,7 @@ export function handleHookEvent(rawPayload, dataDirInput) {
       if (!initialRoot) return { handled: false };
       const focus = extractFocusFromArgs(normalized.toolArgs);
       if (focus) {
-        syncSessionPlan(initialRoot, normalized.sessionId, { summary: focus }, dataDirInput);
+        syncSessionPlan(initialRoot, normalized.sessionId, { summary: focus, workspacePaths }, dataDirInput);
         return { handled: true, eventName: 'PostToolUse', focusUpdated: true };
       }
       return { handled: false };

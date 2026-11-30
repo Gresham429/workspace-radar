@@ -150,6 +150,25 @@ test('MCP server exposes UI resource, tools, and workspace/task operations over 
     });
     assert.equal(completeAllRes.structuredContent.counts.doneTasks, 2);
     assert.equal(completeAllRes.structuredContent.counts.totalTasks, 2);
+
+    const extraFolder = makeTempDir('workspace-radar-mcp-extra-');
+    try {
+      const addFolderRes = await rpc.request('tools/call', {
+        name: 'workspace_radar_ui_folders',
+        arguments: { projectRoot, sessionId: 'sess-mcp', op: 'add', folderPath: extraFolder },
+      });
+      assert.equal(addFolderRes.structuredContent.workspaceRoots.length, 2);
+      assert.equal(addFolderRes.structuredContent.counts.totalWorkspaces, 2);
+
+      const remFolderRes = await rpc.request('tools/call', {
+        name: 'workspace_radar_ui_folders',
+        arguments: { projectRoot, sessionId: 'sess-mcp', op: 'remove', folderPath: extraFolder },
+      });
+      assert.equal(remFolderRes.structuredContent.workspaceRoots.length, 1);
+      assert.equal(remFolderRes.structuredContent.counts.totalWorkspaces, 3);
+    } finally {
+      fs.rmSync(extraFolder, { recursive: true, force: true });
+    }
   } finally {
     proc.kill();
     fs.rmSync(projectRoot, { recursive: true, force: true });

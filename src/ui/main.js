@@ -47,6 +47,9 @@ const UI_TEXT = {
     emptyScanPlaceholder: '/path/to/your/project',
     scanBtn: '扫描',
     workspacesHeading: '工作区总览',
+    addFolderBtn: '+ 添加目录',
+    addFolderPlaceholder: '输入要挂载的目录路径，例如 ~/Work/braid',
+    removeFolderTitle: '从当前项目移除该目录',
     tasksHeading: '进度看板',
     noFilterMatch: '没有符合当前筛选条件的工作区。',
     sessionBadge: (n) => `${n} 处改动`,
@@ -111,6 +114,9 @@ const UI_TEXT = {
     emptyScanPlaceholder: '/path/to/your/project',
     scanBtn: 'Scan',
     workspacesHeading: 'Workspaces',
+    addFolderBtn: '+ Add Folder',
+    addFolderPlaceholder: 'Folder path to mount, e.g. ~/Work/braid',
+    removeFolderTitle: 'Remove folder from project',
     tasksHeading: 'Progress Kanban',
     noFilterMatch: 'No workspaces match current filter.',
     sessionBadge: (n) => `${n} session`,
@@ -201,6 +207,10 @@ const el = {
   emptyScanBtn: document.getElementById('empty-scan-btn'),
   workspacesSection: document.getElementById('workspaces-section'),
   workspacesHeading: document.getElementById('workspaces-heading'),
+  addFolderBtn: document.getElementById('add-folder-btn'),
+  addFolderForm: document.getElementById('add-folder-form'),
+  addFolderInput: document.getElementById('add-folder-input'),
+  addFolderSubmitBtn: document.getElementById('add-folder-submit-btn'),
   workspacesSummary: document.getElementById('workspaces-summary'),
   workspacesList: document.getElementById('workspaces-list'),
   tasksSection: document.getElementById('tasks-section'),
@@ -359,6 +369,9 @@ function applyStaticLabels() {
   el.scanPathInput.placeholder = txt.emptyScanPlaceholder;
   el.emptyScanBtn.textContent = txt.scanBtn;
   el.workspacesHeading.textContent = txt.workspacesHeading;
+  el.addFolderBtn.textContent = txt.addFolderBtn;
+  el.addFolderInput.placeholder = txt.addFolderPlaceholder;
+  el.addFolderSubmitBtn.textContent = txt.addBtn;
   el.tasksHeading.textContent = txt.tasksHeading;
   el.taskTitleInput.placeholder = txt.taskPlaceholder;
   el.addTaskBtn.textContent = txt.addBtn;
@@ -648,6 +661,23 @@ function renderWorkspaces(snapshot) {
       renderWorkspaces(snapshot);
     });
     actions.appendChild(editBtn);
+
+    if (ws.isMountedRoot && !ws.isPrimaryRoot) {
+      const removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.className = 'ghost-btn ws-remove-btn';
+      removeBtn.textContent = '×';
+      removeBtn.title = txt.removeFolderTitle;
+      removeBtn.addEventListener('click', () =>
+        callAppTool('workspace_radar_ui_folders', {
+          projectRoot: snapshot.projectRoot,
+          sessionId: snapshot.session?.sessionId,
+          op: 'remove',
+          folderPath: ws.absPath,
+        }),
+      );
+      actions.appendChild(removeBtn);
+    }
 
     header.appendChild(main);
     header.appendChild(actions);
@@ -995,6 +1025,27 @@ el.openPathBtn.addEventListener('click', () => {
   if (!el.pathDrawer.classList.contains('hidden')) {
     el.drawerPathInput.focus();
   }
+});
+
+el.addFolderBtn.addEventListener('click', () => {
+  el.addFolderForm.classList.toggle('hidden');
+  if (!el.addFolderForm.classList.contains('hidden')) {
+    el.addFolderInput.focus();
+  }
+});
+
+el.addFolderForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const folderPath = el.addFolderInput.value.trim();
+  if (!folderPath || !state.snapshot?.projectRoot) return;
+  el.addFolderForm.classList.add('hidden');
+  el.addFolderInput.value = '';
+  await callAppTool('workspace_radar_ui_folders', {
+    projectRoot: state.snapshot.projectRoot,
+    sessionId: state.snapshot.session?.sessionId,
+    op: 'add',
+    folderPath,
+  });
 });
 
 el.pathDrawer.addEventListener('submit', async (e) => {

@@ -11,6 +11,7 @@ import {
 } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import {
+  expandUserPath,
   loadWorkspaceConfig,
   saveWorkspaceConfig,
   upsertWorkspaceEntry,
@@ -18,11 +19,13 @@ import {
 import { scanProjectWorkspaces } from '../core/scanner.mjs';
 import {
   addTask,
+  addWorkspaceFolder,
   completeAllTasks,
   deleteTask,
   getPreferences,
   getProjectSnapshot,
   listRecentProjects,
+  removeWorkspaceFolder,
   resolveDataDir,
   resolveDefaultProject,
   setPreferences,
@@ -109,7 +112,7 @@ function formatSnapshotMarkdown(snapshot) {
 
 function resolveTargetProject(requestedRoot, dataDir) {
   if (requestedRoot && String(requestedRoot).trim()) {
-    const resolved = path.resolve(String(requestedRoot).trim());
+    const resolved = path.resolve(expandUserPath(requestedRoot));
     if (fs.existsSync(resolved)) return resolved;
   }
   return resolveDefaultProject(dataDir);
@@ -292,6 +295,22 @@ const TOOL_DEFINITIONS = [
     title: 'List Tracked Projects',
     description: 'App-only list of recent projects.',
     inputSchema: { type: 'object', properties: {} },
+    _meta: { ui: { visibility: ['app'] } },
+  },
+  {
+    name: 'workspace_radar_ui_folders',
+    title: 'Manage Mounted Folders',
+    description: 'App-only add or remove mounted folder roots for the current project.',
+    inputSchema: {
+      type: 'object',
+      required: ['projectRoot', 'op', 'folderPath'],
+      properties: {
+        projectRoot: { type: 'string' },
+        sessionId: { type: 'string' },
+        op: { type: 'string', enum: ['add', 'remove'] },
+        folderPath: { type: 'string' },
+      },
+    },
     _meta: { ui: { visibility: ['app'] } },
   },
 ];
@@ -574,6 +593,23 @@ export function createRadarServer({ dataDir }) {
         content: [{ type: 'text', text: JSON.stringify(recentProjects, null, 2) }],
         structuredContent: { recentProjects },
       };
+    }
+
+    if (name === 'workspace_radar_ui_folders') {
+      const parsed = z
+        .object({
+          projectRoot: z.string().min(1),
+          sessionId: z.string().optional(),
+          op: z.enum(['add', 'remove']),
+          folderPath: z.string().min(1),
+        })
+        .parse(args);
+
+      const snapshot =
+        parsed.op === 'add'
+          ? addWorkspaceFolder(parsed.projectRoot, parsed.folderPath, parsed.sessionId, dataDir)
+          : removeWorkspaceFolder(parsed.projectRoot, parsed.folderPath, parsed.sessionId, dataDir);
+      return snapshotResponse(snapshot);
     }
 
     throw new Error(`Unknown tool: ${name}`);

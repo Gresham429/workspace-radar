@@ -48,10 +48,12 @@ This installs the built plugin bundle into `~/.gemini/config/plugins/workspace-r
 3. **Open a running session**:
    - Sessions already running before installation will sync on their next turn (`PreInvocation`) or when you click **`↻`**.
    - You can also click **`+`** in the top-right bar and paste any project path directly.
-4. **Inspect files and paths**:
+4. **Manage multi-folder projects**:
+   - Click **`+ Add Folder`** in the **Workspaces** header to mount additional local folders (matching multi-folder Antigravity projects 1-to-1 without internal subfolder clutter), or click **`×`** to unmount a secondary folder.
+5. **Inspect files and paths**:
    - Click **Copy** on the project path bar or any workspace card to copy its local path.
    - Expand any workspace card and click a file name to open it in the side pane file view.
-5. **Edit workspace notes**: Click **Note** on any card to save a 1-line description to `.workspace-map.json` in the current UI language.
+6. **Edit workspace notes**: Click **Note** on any card to save a 1-line description to `.workspace-map.json` in the current UI language.
 
 ### Updating Later
 
@@ -109,13 +111,14 @@ args = ["/ABS/PATH/TO/workspace-radar/bin/workspace-radar-mcp"]
 
 ## Optional Project Config (`.workspace-map.json`)
 
-Zero configuration is required. Workspaces are discovered automatically from nested `.git` repositories, `package.json` workspaces, `pnpm-workspace.yaml`, `Cargo.toml`, standard container folders (`packages/*`, `apps/*`, `services/*`, `libs/*`, `modules/*`), or meaningful top-level directories.
+Zero configuration is required. In a single-folder repo, workspaces are discovered automatically from nested `.git` repositories, `package.json` workspaces, `pnpm-workspace.yaml`, `Cargo.toml`, standard container folders (`packages/*`, `apps/*`, `services/*`, `libs/*`, `modules/*`), or meaningful top-level directories. In a multi-folder project (mounted via Antigravity Folders, `+ Add Folder`, or `folders` below), cards map 1-to-1 to each mounted folder.
 
-To pin folders, add custom names, or write bilingual descriptions, run `./bin/workspace-radar init /path/to/project` (or click **Note** in the UI) to create `.workspace-map.json` at the project root:
+To pin folders, list explicit `folders`, add custom names, or write bilingual descriptions, run `./bin/workspace-radar init /path/to/project` (or click **Note** in the UI) to create `.workspace-map.json` at the project root:
 
 ```json
 {
   "version": 1,
+  "folders": ["../backend-repo"],
   "ignore": ["node_modules", ".git", "dist", "build", ".next", "__pycache__", ".venv", "target"],
   "groups": ["Services", "Apps"],
   "workspaces": {
@@ -133,6 +136,7 @@ To pin folders, add custom names, or write bilingual descriptions, run `./bin/wo
 
 | Field | Purpose |
 | --- | --- |
+| `folders` | Optional extra folder paths mounted into this project |
 | `ignore` | Directory names skipped during scanning |
 | `groups` | Optional group labels used for organization |
 | `workspaces.<relPath>.name` | Custom display name for the workspace |
@@ -203,7 +207,7 @@ workspace-radar/
 | `workspace_radar_sync_plan` | Sync session focus and `done` / `in_progress` / `todo` tasks (`titleZh` / `titleEn`) |
 | `workspace_radar_config` | Read, initialize, or update entries in `.workspace-map.json` |
 
-Internal UI tools (`workspace_radar_ui_refresh`, `workspace_radar_ui_task`, `workspace_radar_ui_workspace`, `workspace_radar_ui_prefs`, `workspace_radar_ui_projects`) handle interactive panel actions without cluttering the model tool list.
+Internal UI tools (`workspace_radar_ui_refresh`, `workspace_radar_ui_task`, `workspace_radar_ui_workspace`, `workspace_radar_ui_folders`, `workspace_radar_ui_prefs`, `workspace_radar_ui_projects`) handle interactive panel actions without cluttering the model tool list.
 
 ## Development & Testing
 

@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
-import { upsertWorkspaceEntry } from '../src/core/config.mjs';
+import { saveWorkspaceConfig, upsertWorkspaceEntry } from '../src/core/config.mjs';
 import { mapFileToWorkspace, scanProjectWorkspaces } from '../src/core/scanner.mjs';
 
 function makeTempDir(prefix) {
@@ -138,31 +138,48 @@ test('does not double-count dirty files owned by child workspaces in Root', () =
   }
 });
 
-test('scans multiple mounted project roots via extraRoots and maps files cleanly', () => {
+test('scans multiple mounted project roots 1-to-1 without internal subfolder clutter and supports config folders', () => {
   const parent = makeTempDir('workspace-radar-multi-');
   try {
     const rootA = path.join(parent, 'paper-repo');
     const rootB = path.join(parent, 'code-repo');
-    fs.mkdirSync(rootA, { recursive: true });
-    fs.mkdirSync(rootB, { recursive: true });
+    const rootC = path.join(parent, 'bench-repo');
+    fs.mkdirSync(path.join(rootA, 'sections'), { recursive: true });
+    fs.mkdirSync(path.join(rootB, 'packages/core'), { recursive: true });
+    fs.mkdirSync(rootC, { recursive: true });
     execFileSync('git', ['init', '-b', 'main'], { cwd: rootA, stdio: 'ignore' });
     execFileSync('git', ['init', '-b', 'dev'], { cwd: rootB, stdio: 'ignore' });
     fs.writeFileSync(path.join(rootA, 'main.tex'), '\\documentclass{article}\n');
+    fs.writeFileSync(path.join(rootA, 'sections/intro.tex'), '\\section{Intro}\n');
     fs.writeFileSync(path.join(rootB, 'kernel.cu'), '// gpu kernel\n');
+    fs.writeFileSync(path.join(rootB, 'package.json'), JSON.stringify({ name: 'code', workspaces: ['packages/*'] }));
+    fs.writeFileSync(path.join(rootC, 'bench.py'), 'print(1)\n');
+
+    saveWorkspaceConfig(rootA, { folders: ['../bench-repo'] });
 
     const scan = scanProjectWorkspaces(rootA, { extraRoots: [rootB] });
-    assert.equal(scan.workspaceRoots.length, 2);
+    assert.equal(scan.workspaceRoots.length, 3);
+    assert.deepEqual(
+      scan.workspaces.map((w) => w.id),
+      ['paper-repo', 'bench-repo', 'code-repo'],
+    );
 
     const wsA = scan.workspaces.find((w) => w.id === 'paper-repo');
     const wsB = scan.workspaces.find((w) => w.id === 'code-repo');
+    const wsC = scan.workspaces.find((w) => w.id === 'bench-repo');
     assert.ok(wsA);
     assert.ok(wsB);
-    assert.equal(wsA.git.dirtyCount, 1);
-    assert.equal(wsB.git.dirtyCount, 1);
+    assert.ok(wsC);
+    assert.equal(wsA.isMountedRoot, true);
+    assert.equal(wsA.isPrimaryRoot, true);
+    assert.equal(wsB.isPrimaryRoot, false);
+    assert.equal(wsA.git.dirtyCount, 3);
+    assert.equal(wsB.git.dirtyCount, 2);
     assert.equal(wsB.git.branch, 'dev');
 
-    assert.equal(mapFileToWorkspace(rootA, path.join(rootB, 'kernel.cu'), scan.workspaces), 'code-repo');
-    assert.equal(mapFileToWorkspace(rootA, path.join(rootA, 'main.tex'), scan.workspaces), 'paper-repo');
+    assert.equal(mapFileToWorkspace(rootA, path.join(rootB, 'packages/core/a.js'), scan.workspaces), 'code-repo');
+    assert.equal(mapFileToWorkspace(rootA, path.join(rootA, 'sections/intro.tex'), scan.workspaces), 'paper-repo');
+    assert.equal(mapFileToWorkspace(rootA, path.join(rootC, 'bench.py'), scan.workspaces), 'bench-repo');
   } finally {
     fs.rmSync(parent, { recursive: true, force: true });
   }

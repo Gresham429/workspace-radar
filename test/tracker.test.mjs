@@ -5,15 +5,18 @@ import path from 'node:path';
 import { test } from 'node:test';
 import {
   addTask,
+  addWorkspaceFolder,
   deleteTask,
   getPreferences,
   getProjectSnapshot,
   recordSessionStart,
   recordTouchedFiles,
+  removeWorkspaceFolder,
   setPreferences,
   syncSessionPlan,
   toggleTaskStatus,
 } from '../src/core/tracker.mjs';
+import { expandUserPath } from '../src/core/config.mjs';
 import { localizeEngineeringText } from '../src/core/i18n.mjs';
 
 function makeTempDir(prefix) {
@@ -82,6 +85,43 @@ test('tracks session touched files, tasks, and workspace attribution', () => {
     assert.equal(getProjectSnapshot(root, 'sess-1', dataDir).lang, 'en');
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
+test('manages mounted workspace folders with addWorkspaceFolder, removeWorkspaceFolder, and exclusion persistence', () => {
+  const parent = makeTempDir('workspace-radar-folders-');
+  const dataDir = makeTempDir('workspace-radar-folders-data-');
+  try {
+    const rootA = path.join(parent, 'main-proj');
+    const rootB = path.join(parent, 'extra-one');
+    fs.mkdirSync(path.join(rootA, 'sub'), { recursive: true });
+    fs.mkdirSync(rootB, { recursive: true });
+
+    assert.equal(expandUserPath('~/demo'), path.join(os.homedir(), 'demo'));
+    assert.equal(expandUserPath('~'), os.homedir());
+
+    const addedSnap = addWorkspaceFolder(rootA, '../extra-one', 'sess-f', dataDir);
+    assert.equal(addedSnap.workspaceRoots.length, 2);
+    assert.deepEqual(
+      addedSnap.workspaces.map((w) => w.id),
+      ['main-proj', 'extra-one'],
+    );
+
+    const removedSnap = removeWorkspaceFolder(rootA, rootB, 'sess-f', dataDir);
+    assert.equal(removedSnap.workspaceRoots.length, 1);
+
+    // Excluded root stays excluded when hook reports both paths later
+    recordSessionStart(rootA, 'sess-f', dataDir, { workspacePaths: [rootA, rootB] });
+    const afterHook = getProjectSnapshot(rootA, 'sess-f', dataDir);
+    assert.equal(afterHook.workspaceRoots.length, 1);
+
+    // Explicit re-add clears exclusion
+    const reAdded = addWorkspaceFolder(rootA, rootB, 'sess-f', dataDir);
+    assert.equal(reAdded.workspaceRoots.length, 2);
+    assert.throws(() => removeWorkspaceFolder(rootA, rootA, 'sess-f', dataDir), /primary project root/);
+  } finally {
+    fs.rmSync(parent, { recursive: true, force: true });
     fs.rmSync(dataDir, { recursive: true, force: true });
   }
 });

@@ -1,7 +1,21 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 export const CONFIG_FILENAME = '.workspace-map.json';
+
+/**
+ * Expand a leading `~` or `~/` to the current user's home directory.
+ */
+export function expandUserPath(inputPath) {
+  const trimmed = String(inputPath ?? '').trim();
+  if (!trimmed) return '';
+  if (trimmed === '~') return os.homedir();
+  if (trimmed.startsWith('~/') || trimmed.startsWith('~\\')) {
+    return path.join(os.homedir(), trimmed.slice(2));
+  }
+  return trimmed;
+}
 
 export const DEFAULT_IGNORE = [
   'node_modules',
@@ -61,6 +75,7 @@ export function loadWorkspaceConfig(projectRoot) {
   const configPath = path.join(projectRoot, CONFIG_FILENAME);
   const base = {
     version: 1,
+    folders: [],
     ignore: [...DEFAULT_IGNORE],
     groups: [],
     workspaces: {},
@@ -72,6 +87,9 @@ export function loadWorkspaceConfig(projectRoot) {
 
   try {
     const parsed = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+    const folders = Array.isArray(parsed.folders)
+      ? Array.from(new Set(parsed.folders.filter((v) => typeof v === 'string' && v.trim()).map((v) => v.trim())))
+      : [];
     const ignore = Array.isArray(parsed.ignore)
       ? Array.from(new Set(parsed.ignore.filter((v) => typeof v === 'string' && v.trim())))
       : [...DEFAULT_IGNORE];
@@ -89,6 +107,7 @@ export function loadWorkspaceConfig(projectRoot) {
     return {
       config: {
         version: Number.isInteger(parsed.version) ? parsed.version : 1,
+        folders,
         ignore,
         groups,
         workspaces,
@@ -112,8 +131,12 @@ export function saveWorkspaceConfig(projectRoot, config) {
       cleanWorkspaces[normalizeWorkspaceId(key)] = sanitizeWorkspaceMeta(val);
     }
   }
+  const cleanFolders = Array.isArray(config.folders)
+    ? Array.from(new Set(config.folders.filter((v) => typeof v === 'string' && v.trim()).map((v) => v.trim())))
+    : [];
   const payload = {
     version: 1,
+    ...(cleanFolders.length > 0 ? { folders: cleanFolders } : {}),
     ignore: Array.isArray(config.ignore) && config.ignore.length > 0 ? config.ignore : [...DEFAULT_IGNORE],
     groups: Array.isArray(config.groups) ? config.groups : [],
     workspaces: cleanWorkspaces,

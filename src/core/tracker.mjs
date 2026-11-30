@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { expandUserPath } from './config.mjs';
 import { mapFileToWorkspace, scanProjectWorkspaces } from './scanner.mjs';
 import { hasChinese, localizeEngineeringText } from './i18n.mjs';
 import { extractStructuredSessionActivity, resolveSessionTranscriptPath } from './session-sync.mjs';
@@ -59,29 +60,95 @@ function projectFilePath(dataDir, projectRoot) {
 }
 
 function loadProjectState(dataDir, projectRoot) {
-  const resolvedRoot = path.resolve(projectRoot);
+  const resolvedRoot = path.resolve(expandUserPath(projectRoot));
   return readJsonSafe(projectFilePath(dataDir, resolvedRoot), {
     projectRoot: resolvedRoot,
     workspaceRoots: [resolvedRoot],
+    excludedWorkspaceRoots: [],
     activeSessionId: null,
     sessions: {},
   });
 }
 
 function mergeWorkspaceRoots(state, projectRoot, incomingRoots = []) {
-  const resolvedPrimary = path.resolve(projectRoot);
+  const resolvedPrimary = path.resolve(expandUserPath(projectRoot));
+  const excludedSet = new Set(
+    (Array.isArray(state.excludedWorkspaceRoots) ? state.excludedWorkspaceRoots : [])
+      .filter((r) => typeof r === 'string' && r.trim())
+      .map((r) => path.resolve(expandUserPath(r)))
+      .filter((r) => r !== resolvedPrimary),
+  );
   const candidates = [
     resolvedPrimary,
     ...(Array.isArray(state.workspaceRoots) ? state.workspaceRoots : []),
     ...(Array.isArray(incomingRoots) ? incomingRoots : []),
   ]
     .filter((r) => typeof r === 'string' && r.trim())
-    .map((r) => path.resolve(r))
-    .filter((r) => fs.existsSync(r) && fs.statSync(r).isDirectory() && !isPluginInstallDir(r));
+    .map((r) => path.resolve(expandUserPath(r)))
+    .filter(
+      (r) =>
+        (r === resolvedPrimary || !excludedSet.has(r)) &&
+        fs.existsSync(r) &&
+        fs.statSync(r).isDirectory() &&
+        !isPluginInstallDir(r),
+    );
 
   const merged = Array.from(new Set(candidates));
   state.workspaceRoots = merged.length > 0 ? merged : [resolvedPrimary];
   return state.workspaceRoots;
+}
+
+export function addWorkspaceFolder(projectRoot, folderPath, sessionId, dataDirInput) {
+  const resolvedRoot = path.resolve(expandUserPath(projectRoot));
+  const expandedFolder = expandUserPath(folderPath);
+  if (!expandedFolder) {
+    throw new Error(`Folder not found: ${folderPath}`);
+  }
+  const target = path.isAbsolute(expandedFolder)
+    ? path.resolve(expandedFolder)
+    : path.resolve(resolvedRoot, expandedFolder);
+
+  if (!fs.existsSync(target) || !fs.statSync(target).isDirectory()) {
+    throw new Error(`Folder not found: ${folderPath}`);
+  }
+  if (isPluginInstallDir(target)) {
+    throw new Error(`Cannot mount plugin install directory: ${folderPath}`);
+  }
+
+  const dataDir = resolveDataDir(dataDirInput);
+  const state = loadProjectState(dataDir, resolvedRoot);
+  state.excludedWorkspaceRoots = (Array.isArray(state.excludedWorkspaceRoots) ? state.excludedWorkspaceRoots : []).filter(
+    (r) => path.resolve(expandUserPath(r)) !== target,
+  );
+  const current = Array.isArray(state.workspaceRoots) ? state.workspaceRoots : [resolvedRoot];
+  state.workspaceRoots = Array.from(new Set([...current.map((r) => path.resolve(expandUserPath(r))), target]));
+  saveProjectState(dataDir, resolvedRoot, state);
+  return getProjectSnapshot(resolvedRoot, sessionId, dataDir, { force: true });
+}
+
+export function removeWorkspaceFolder(projectRoot, folderPath, sessionId, dataDirInput) {
+  const resolvedRoot = path.resolve(expandUserPath(projectRoot));
+  const expandedFolder = expandUserPath(folderPath);
+  const target = path.isAbsolute(expandedFolder)
+    ? path.resolve(expandedFolder)
+    : path.resolve(resolvedRoot, expandedFolder);
+
+  if (target === resolvedRoot) {
+    throw new Error('Cannot remove primary project root folder.');
+  }
+
+  const dataDir = resolveDataDir(dataDirInput);
+  const state = loadProjectState(dataDir, resolvedRoot);
+  state.workspaceRoots = (Array.isArray(state.workspaceRoots) ? state.workspaceRoots : [resolvedRoot])
+    .map((r) => path.resolve(expandUserPath(r)))
+    .filter((r) => r !== target);
+  if (!state.workspaceRoots.includes(resolvedRoot)) {
+    state.workspaceRoots.unshift(resolvedRoot);
+  }
+  const excluded = Array.isArray(state.excludedWorkspaceRoots) ? state.excludedWorkspaceRoots : [];
+  state.excludedWorkspaceRoots = Array.from(new Set([...excluded.map((r) => path.resolve(expandUserPath(r))), target]));
+  saveProjectState(dataDir, resolvedRoot, state);
+  return getProjectSnapshot(resolvedRoot, sessionId, dataDir, { force: true });
 }
 
 function normalizeLang(lang) {
@@ -249,8 +316,11 @@ function normalizeTaskStatus(status) {
  */
 export function syncSessionPlan(projectRoot, sessionId, updates = {}, dataDirInput) {
   const dataDir = resolveDataDir(dataDirInput);
-  const resolvedRoot = path.resolve(projectRoot);
+  const resolvedRoot = path.resolve(expandUserPath(projectRoot));
   const state = loadProjectState(dataDir, resolvedRoot);
+  if (Array.isArray(updates.workspacePaths) && updates.workspacePaths.length > 0) {
+    mergeWorkspaceRoots(state, resolvedRoot, updates.workspacePaths);
+  }
   const session = ensureSession(state, sessionId);
   const now = new Date().toISOString();
 
@@ -585,11 +655,14 @@ export function getProjectSnapshot(projectRoot, sessionId, dataDirInput, options
     };
   });
 
-  // Sort: touched in session first, then pinned, then dirty, then original order
+  // Sort: touched in session first, then pinned, then dirty, then mount order / relPath
   workspaces.sort((a, b) => {
     if (a.touchedInSession !== b.touchedInSession) return a.touchedInSession ? -1 : 1;
     if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
     if ((a.git.dirtyCount > 0) !== (b.git.dirtyCount > 0)) return a.git.dirtyCount > 0 ? -1 : 1;
+    if (Number.isInteger(a.mountOrder) && Number.isInteger(b.mountOrder)) {
+      return a.mountOrder - b.mountOrder;
+    }
     if (a.id === '.' && b.id !== '.') return 1;
     if (b.id === '.' && a.id !== '.') return -1;
     return a.relPath.localeCompare(b.relPath);

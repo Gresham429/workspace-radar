@@ -48,10 +48,12 @@ npm run build
 3. **接入正在运行的会话**：
    - 安装插件前就已打开的会话，只要触发下一轮对话（`PreInvocation`）或点击右上角 **`↻`** 刷新，就会自动回填步骤进度与本工作区改动。
    - 也可以直接点击右上角 **`+`** 输入或切换任意本地项目目录。
-4. **查看路径与文件**：
+4. **管理多目录工作区**：
+   - 点击 **工作区总览** 右上角的 **`+ 添加目录`**，可随时挂载额外的本地目录（多目录项目会与挂载的 Folders 一一对应展示，不展开内部子目录噪音），点击次要目录右侧的 **`×`** 即可移除。
+5. **查看路径与文件**：
    - 顶部路径栏和每张工作区卡片都显示本地路径，点击 **复制** 可一键复制完整路径。
    - 点击工作区卡片展开后，点击任意文件名即可在 Antigravity 右侧打开该文件视图。
-5. **维护工作区备注**：点击卡片上的 **备注 / Note**，可在当前语言下保存一行说明到项目 `.workspace-map.json`。
+6. **维护工作区备注**：点击卡片上的 **备注 / Note**，可在当前语言下保存一行说明到项目 `.workspace-map.json`。
 
 ### 后续更新
 
@@ -109,13 +111,14 @@ args = ["/ABS/PATH/TO/workspace-radar/bin/workspace-radar-mcp"]
 
 ## 可选项目配置（`.workspace-map.json`）
 
-不配置任何文件即可开箱使用。扫描器会自动识别嵌套 `.git` 仓库、`package.json` workspaces、`pnpm-workspace.yaml`、`Cargo.toml`、常见容器目录（`packages/*`、`apps/*`、`services/*`、`libs/*`、`modules/*`）以及有实际内容的顶层目录。
+不配置任何文件即可开箱使用。在单目录仓库中，扫描器会自动识别嵌套 `.git` 仓库、`package.json` workspaces、`pnpm-workspace.yaml`、`Cargo.toml`、常见容器目录（`packages/*`、`apps/*`、`services/*`、`libs/*`、`modules/*`）以及有实际内容的顶层目录；在多目录项目（通过 Antigravity Folders、面板 **`+ 添加目录`** 或下方 `folders` 字段挂载多个根目录）中，看板卡片与挂载的根目录一一对应。
 
-如果需要固定置顶、自定义名称或维护中英文双语备注，可以运行 `./bin/workspace-radar init /path/to/project`（或在面板里点击 **备注**），在项目根目录生成 `.workspace-map.json`：
+如果需要固定置顶、显式挂载 `folders`、自定义名称或维护中英文双语备注，可以运行 `./bin/workspace-radar init /path/to/project`（或在面板里点击 **备注**），在项目根目录生成 `.workspace-map.json`：
 
 ```json
 {
   "version": 1,
+  "folders": ["../backend-repo"],
   "ignore": ["node_modules", ".git", "dist", "build", ".next", "__pycache__", ".venv", "target"],
   "groups": ["Services", "Apps"],
   "workspaces": {
@@ -133,6 +136,7 @@ args = ["/ABS/PATH/TO/workspace-radar/bin/workspace-radar-mcp"]
 
 | 字段 | 说明 |
 | --- | --- |
+| `folders` | 可选，额外挂载到当前项目的目录路径列表 |
 | `ignore` | 扫描时跳过的目录名 |
 | `groups` | 可选分组名列表 |
 | `workspaces.<relPath>.name` | 工作区自定义显示名称 |
@@ -203,7 +207,7 @@ workspace-radar/
 | `workspace_radar_sync_plan` | 同步会话焦点与 `done` / `in_progress` / `todo` 任务（支持 `titleZh` / `titleEn`） |
 | `workspace_radar_config` | 读取、初始化或更新 `.workspace-map.json` 中的工作区备注 |
 
-内部 UI 工具（`workspace_radar_ui_refresh`、`workspace_radar_ui_task`、`workspace_radar_ui_workspace`、`workspace_radar_ui_prefs`、`workspace_radar_ui_projects`）仅用于面板交互，不占用模型工具列表。
+内部 UI 工具（`workspace_radar_ui_refresh`、`workspace_radar_ui_task`、`workspace_radar_ui_workspace`、`workspace_radar_ui_folders`、`workspace_radar_ui_prefs`、`workspace_radar_ui_projects`）仅用于面板交互，不占用模型工具列表。
 
 ## 开发与测试
 

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { DEFAULT_IGNORE, loadWorkspaceConfig, normalizeWorkspaceId } from './config.mjs';
+import { DEFAULT_IGNORE, expandUserPath, loadWorkspaceConfig, normalizeWorkspaceId } from './config.mjs';
 import { buildBilingualFolderDescription, hasChinese, localizeEngineeringText } from './i18n.mjs';
 
 const CONTAINER_DIRS = ['packages', 'apps', 'services', 'libs', 'modules', 'crates', 'projects'];
@@ -431,13 +431,21 @@ function assignRootIds(roots) {
  * Discover all workspaces under `projectRoot` (and optional `extraRoots`) and gather live git/file metadata.
  */
 export function scanProjectWorkspaces(projectRoot, options = {}) {
-  const resolvedRoot = path.resolve(projectRoot);
+  const resolvedRoot = path.resolve(expandUserPath(projectRoot));
   const { config, configPath, hasConfigFile } = loadWorkspaceConfig(resolvedRoot);
   const ignoreSet = new Set(config.ignore.length ? config.ignore : DEFAULT_IGNORE);
 
-  const rawRoots = [resolvedRoot, ...(Array.isArray(options.extraRoots) ? options.extraRoots : [])]
-    .filter((r) => typeof r === 'string' && r.trim())
-    .map((r) => path.resolve(r))
+  const resolveFolderCandidate = (rawPath) => {
+    const expanded = expandUserPath(rawPath);
+    if (!expanded) return '';
+    return path.isAbsolute(expanded) ? path.resolve(expanded) : path.resolve(resolvedRoot, expanded);
+  };
+
+  const configFolders = (Array.isArray(config.folders) ? config.folders : []).map(resolveFolderCandidate);
+  const extraRoots = (Array.isArray(options.extraRoots) ? options.extraRoots : []).map(resolveFolderCandidate);
+
+  const rawRoots = [resolvedRoot, ...configFolders, ...extraRoots]
+    .filter(Boolean)
     .filter((r) => fs.existsSync(r) && fs.statSync(r).isDirectory());
   const allRoots = Array.from(new Set(rawRoots));
   if (allRoots.length === 0) allRoots.push(resolvedRoot);
@@ -485,50 +493,37 @@ export function scanProjectWorkspaces(projectRoot, options = {}) {
     const labeledRoots = assignRootIds(allRoots);
     const parentIds = [];
 
-    for (const { rootAbs, rootId } of labeledRoots) {
+    labeledRoots.forEach(({ rootAbs, rootId }, idx) => {
       const hasGit = fs.existsSync(path.join(rootAbs, '.git'));
       const rootMeta = config.workspaces[rootId] || {};
-      workspaces.push(
-        buildWorkspaceEntry({
-          id: rootId,
-          absPath: rootAbs,
-          relPath: rootId,
-          kind: hasGit ? 'git-repo' : 'module',
-          defaultName: path.basename(rootAbs) || rootId,
-          meta: rootMeta,
-          groupDefault: 'Roots',
-          ignoreSet,
-        }),
-      );
+      const entry = buildWorkspaceEntry({
+        id: rootId,
+        absPath: rootAbs,
+        relPath: rootId,
+        kind: hasGit ? 'git-repo' : 'module',
+        defaultName: path.basename(rootAbs) || rootId,
+        meta: rootMeta,
+        groupDefault: 'Folders',
+        ignoreSet,
+      });
+      entry.isMountedRoot = true;
+      entry.isPrimaryRoot = rootAbs === resolvedRoot;
+      entry.mountOrder = idx;
+      workspaces.push(entry);
       parentIds.push(rootId);
-
-      const subKinds = discoverSubWorkspaces(rootAbs, ignoreSet, {});
-      for (const [subRel, subKind] of subKinds.entries()) {
-        const subId = `${rootId}/${subRel}`;
-        const subAbs = path.join(rootAbs, subRel);
-        const subMeta = config.workspaces[subId] || {};
-        workspaces.push(
-          buildWorkspaceEntry({
-            id: subId,
-            absPath: subAbs,
-            relPath: subId,
-            kind: subKind,
-            meta: subMeta,
-            groupDefault: rootId,
-            ignoreSet,
-          }),
-        );
-      }
-    }
+    });
 
     for (const parentId of parentIds) {
       deduplicateParentGitFiles(workspaces, workspaces.find((w) => w.id === parentId), resolvedRoot);
     }
   }
 
-  // Sort: pinned first, then non-root alphabetically, root last
+  // Sort: pinned first; multi-folder preserves mount order; single-folder puts root last
   workspaces.sort((a, b) => {
     if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+    if (Number.isInteger(a.mountOrder) && Number.isInteger(b.mountOrder)) {
+      return a.mountOrder - b.mountOrder;
+    }
     if (a.id === '.' && b.id !== '.') return 1;
     if (b.id === '.' && a.id !== '.') return -1;
     return a.relPath.localeCompare(b.relPath);
