@@ -31,6 +31,7 @@ const UI_TEXT = {
     stateCompleted: '已完成',
     stateIdle: '空闲',
     syncedAt: (hms) => `已同步 ${hms}`,
+    extraRoots: (n) => `+${n} 目录`,
     completeAll: '全部完成',
     kpiWorkspaces: '工作区',
     kpiTouched: '本会话改动',
@@ -94,6 +95,7 @@ const UI_TEXT = {
     stateCompleted: 'Completed',
     stateIdle: 'Idle',
     syncedAt: (hms) => `Synced ${hms}`,
+    extraRoots: (n) => `+${n} folders`,
     completeAll: 'Complete all',
     kpiWorkspaces: 'Workspaces',
     kpiTouched: 'Session Touched',
@@ -182,6 +184,7 @@ const el = {
   refreshBtn: document.getElementById('refresh-btn'),
   projectPathBar: document.getElementById('project-path-bar'),
   projectPathText: document.getElementById('project-path-text'),
+  rootsCountPill: document.getElementById('roots-count-pill'),
   sessionStatePill: document.getElementById('session-state-pill'),
   syncedTime: document.getElementById('synced-time'),
   copyProjectPathBtn: document.getElementById('copy-project-path-btn'),
@@ -886,6 +889,17 @@ function render() {
   el.projectPathBar.classList.remove('hidden');
   el.projectPathText.textContent = snapshot.displayPath || snapshot.projectRoot;
   el.projectPathText.title = snapshot.projectRoot;
+
+  const extraRootCount = Array.isArray(snapshot.workspaceRoots) && snapshot.workspaceRoots.length > 1
+    ? snapshot.workspaceRoots.length - 1
+    : 0;
+  if (extraRootCount > 0) {
+    el.rootsCountPill.textContent = t().extraRoots(extraRootCount);
+    el.rootsCountPill.title = snapshot.workspaceRoots.join('\n');
+    el.rootsCountPill.classList.remove('hidden');
+  } else {
+    el.rootsCountPill.classList.add('hidden');
+  }
 
   const runState = snapshot.session?.runState || 'idle';
   const txt = t();

@@ -363,3 +363,73 @@ test('reconciles stale tasks after exit_plan_mode + turn completion and handles 
     fs.rmSync(transcriptDir, { recursive: true, force: true });
   }
 });
+
+test('tracks and backfills edits across all mounted workspacePaths roots', () => {
+  const parent = makeTempDir('workspace-radar-multihook-');
+  const dataDir = makeTempDir('workspace-radar-multihook-data-');
+  const transcriptDir = makeTempDir('workspace-radar-multihook-log-');
+  try {
+    const rootA = path.join(parent, 'paper');
+    const rootB = path.join(parent, 'engine');
+    fs.mkdirSync(rootA, { recursive: true });
+    fs.mkdirSync(rootB, { recursive: true });
+    fs.writeFileSync(path.join(rootA, 'main.tex'), '% paper\n');
+    fs.writeFileSync(path.join(rootB, 'search.cu'), '// engine\n');
+
+    handleHookEvent(
+      {
+        conversationId: 'conv-multi-1',
+        workspacePaths: [rootA, rootB],
+        hookEventName: 'PreInvocation',
+      },
+      dataDir,
+    );
+
+    const postRes = handleHookEvent(
+      {
+        conversationId: 'conv-multi-1',
+        workspacePaths: [rootA, rootB],
+        hookEventName: 'PostToolUse',
+        toolCall: {
+          name: 'edit_file',
+          args: { Path: path.join(rootB, 'search.cu') },
+        },
+      },
+      dataDir,
+    );
+    assert.equal(postRes.handled, true);
+    assert.equal(postRes.fileCount, 1);
+
+    const transcriptPath = path.join(transcriptDir, 'transcript.jsonl');
+    fs.writeFileSync(
+      transcriptPath,
+      `${JSON.stringify({
+        type: 'PLANNER_RESPONSE',
+        status: 'DONE',
+        tool_calls: [{ name: 'edit_file', args: { Path: JSON.stringify(path.join(rootA, 'main.tex')) } }],
+      })}\n`,
+    );
+
+    handleHookEvent(
+      {
+        conversationId: 'conv-multi-1',
+        workspacePaths: [rootA, rootB],
+        hookEventName: 'Stop',
+        transcriptPath,
+      },
+      dataDir,
+    );
+
+    const snap = getProjectSnapshot(rootA, 'conv-multi-1', dataDir);
+    assert.equal(snap.workspaceRoots.length, 2);
+    assert.equal(snap.counts.totalWorkspaces, 2);
+    assert.equal(snap.counts.touchedWorkspaces, 2);
+    const engineWs = snap.workspaces.find((w) => w.id === 'engine');
+    assert.equal(engineWs.touchedInSession, true);
+    assert.equal(engineWs.sessionFileCount, 1);
+  } finally {
+    fs.rmSync(parent, { recursive: true, force: true });
+    fs.rmSync(dataDir, { recursive: true, force: true });
+    fs.rmSync(transcriptDir, { recursive: true, force: true });
+  }
+});

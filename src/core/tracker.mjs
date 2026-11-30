@@ -62,9 +62,26 @@ function loadProjectState(dataDir, projectRoot) {
   const resolvedRoot = path.resolve(projectRoot);
   return readJsonSafe(projectFilePath(dataDir, resolvedRoot), {
     projectRoot: resolvedRoot,
+    workspaceRoots: [resolvedRoot],
     activeSessionId: null,
     sessions: {},
   });
+}
+
+function mergeWorkspaceRoots(state, projectRoot, incomingRoots = []) {
+  const resolvedPrimary = path.resolve(projectRoot);
+  const candidates = [
+    resolvedPrimary,
+    ...(Array.isArray(state.workspaceRoots) ? state.workspaceRoots : []),
+    ...(Array.isArray(incomingRoots) ? incomingRoots : []),
+  ]
+    .filter((r) => typeof r === 'string' && r.trim())
+    .map((r) => path.resolve(r))
+    .filter((r) => fs.existsSync(r) && fs.statSync(r).isDirectory() && !isPluginInstallDir(r));
+
+  const merged = Array.from(new Set(candidates));
+  state.workspaceRoots = merged.length > 0 ? merged : [resolvedPrimary];
+  return state.workspaceRoots;
 }
 
 function normalizeLang(lang) {
@@ -138,25 +155,36 @@ function ensureSession(state, sessionId) {
   return state.sessions[sid];
 }
 
-function normalizeRelativeFile(projectRoot, filePath) {
+function normalizeRelativeFile(projectRoot, filePath, workspaceRoots = []) {
   const resolvedRoot = path.resolve(projectRoot);
   const absPath = path.isAbsolute(filePath)
     ? path.resolve(filePath)
     : path.resolve(resolvedRoot, filePath);
+
   const rel = toPosix(path.relative(resolvedRoot, absPath));
-  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) {
-    return null;
+  if (rel && !rel.startsWith('..') && !path.isAbsolute(rel)) {
+    return { relPath: rel, absPath };
   }
-  return { relPath: rel, absPath };
+
+  for (const root of workspaceRoots) {
+    const resolvedSec = path.resolve(root);
+    if (resolvedSec === resolvedRoot) continue;
+    const secRel = toPosix(path.relative(resolvedSec, absPath));
+    if (secRel && !secRel.startsWith('..') && !path.isAbsolute(secRel)) {
+      return { relPath: `${path.basename(resolvedSec)}/${secRel}`, absPath };
+    }
+  }
+  return null;
 }
 
 /**
  * Initialize or activate a session record for `projectRoot`.
  */
-export function recordSessionStart(projectRoot, sessionId, dataDirInput) {
+export function recordSessionStart(projectRoot, sessionId, dataDirInput, options = {}) {
   const dataDir = resolveDataDir(dataDirInput);
   const resolvedRoot = path.resolve(projectRoot);
   const state = loadProjectState(dataDir, resolvedRoot);
+  mergeWorkspaceRoots(state, resolvedRoot, options.workspacePaths);
   const session = ensureSession(state, sessionId);
   session.updatedAt = new Date().toISOString();
   saveProjectState(dataDir, resolvedRoot, state);
@@ -166,12 +194,13 @@ export function recordSessionStart(projectRoot, sessionId, dataDirInput) {
 /**
  * Record file modifications under a session, attributing each file to a workspace.
  */
-export function recordTouchedFiles(projectRoot, sessionId, files, dataDirInput) {
+export function recordTouchedFiles(projectRoot, sessionId, files, dataDirInput, options = {}) {
   if (!Array.isArray(files) || files.length === 0) return null;
   const dataDir = resolveDataDir(dataDirInput);
   const resolvedRoot = path.resolve(projectRoot);
-  const scan = scanProjectWorkspaces(resolvedRoot);
   const state = loadProjectState(dataDir, resolvedRoot);
+  const roots = mergeWorkspaceRoots(state, resolvedRoot, options.workspacePaths);
+  const scan = scanProjectWorkspaces(resolvedRoot, { extraRoots: roots.slice(1) });
   const session = ensureSession(state, sessionId);
   const now = new Date().toISOString();
 
@@ -179,7 +208,7 @@ export function recordTouchedFiles(projectRoot, sessionId, files, dataDirInput) 
   for (const item of files) {
     const rawPath = typeof item === 'string' ? item : item?.path;
     if (!rawPath) continue;
-    const norm = normalizeRelativeFile(resolvedRoot, rawPath);
+    const norm = normalizeRelativeFile(resolvedRoot, rawPath, roots);
     if (!norm) continue;
 
     const action = typeof item === 'object' && item?.action ? String(item.action) : 'edit';
@@ -416,6 +445,7 @@ export function backfillSessionFromTranscript(
   const dataDir = resolveDataDir(dataDirInput);
   const resolvedRoot = path.resolve(projectRoot);
   const state = loadProjectState(dataDir, resolvedRoot);
+  const roots = mergeWorkspaceRoots(state, resolvedRoot, options.workspacePaths);
   const existingSession = state.sessions[sessionId];
   const lastSyncedMtimeMs = existingSession?.lastSyncedMtimeMs || 0;
 
@@ -429,15 +459,15 @@ export function backfillSessionFromTranscript(
     return false;
   }
 
-  const activity = extractStructuredSessionActivity(transcriptPath, resolvedRoot);
+  const activity = extractStructuredSessionActivity(transcriptPath, resolvedRoot, roots.slice(1));
   if (!activity) return false;
 
   const session = ensureSession(state, sessionId);
   const now = new Date().toISOString();
-  const scan = scanProjectWorkspaces(resolvedRoot);
+  const scan = scanProjectWorkspaces(resolvedRoot, { extraRoots: roots.slice(1) });
 
   for (const item of activity.files) {
-    const norm = normalizeRelativeFile(resolvedRoot, item.path);
+    const norm = normalizeRelativeFile(resolvedRoot, item.path, roots);
     if (!norm) continue;
     const workspaceId = mapFileToWorkspace(resolvedRoot, norm.absPath, scan.workspaces);
     const existing = session.touchedFiles[norm.relPath];
@@ -490,11 +520,19 @@ export function getProjectSnapshot(projectRoot, sessionId, dataDirInput, options
   const resolvedRoot = path.resolve(projectRoot);
   const preState = loadProjectState(dataDir, resolvedRoot);
   const effectiveSessionId = sessionId || preState.activeSessionId || 'default';
+  const mergedPreRoots = mergeWorkspaceRoots(preState, resolvedRoot, options.workspacePaths);
+  if (Array.isArray(options.workspacePaths) && options.workspacePaths.length > 0) {
+    saveProjectState(dataDir, resolvedRoot, preState);
+  }
 
-  backfillSessionFromTranscript(resolvedRoot, effectiveSessionId, null, dataDir, options);
+  backfillSessionFromTranscript(resolvedRoot, effectiveSessionId, null, dataDir, {
+    ...options,
+    workspacePaths: mergedPreRoots,
+  });
 
-  const scan = scanProjectWorkspaces(resolvedRoot);
   const state = loadProjectState(dataDir, resolvedRoot);
+  const roots = mergeWorkspaceRoots(state, resolvedRoot, options.workspacePaths);
+  const scan = scanProjectWorkspaces(resolvedRoot, { extraRoots: roots.slice(1) });
   const session = state.sessions[effectiveSessionId] || {
     sessionId: effectiveSessionId,
     startedAt: null,
@@ -593,6 +631,7 @@ export function getProjectSnapshot(projectRoot, sessionId, dataDirInput, options
     lang: prefs.lang,
     syncedAt: new Date().toISOString(),
     projectRoot: scan.projectRoot,
+    workspaceRoots: scan.workspaceRoots,
     displayPath: scan.displayPath,
     projectName: scan.projectName,
     generatedAt: scan.generatedAt,

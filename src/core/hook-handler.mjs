@@ -44,15 +44,33 @@ function findNearestExistingDir(filePath) {
   return null;
 }
 
-function resolveProjectRoot(payload, extractedFiles = []) {
+function resolveWorkspacePaths(payload) {
   const candidates = [
     ...(Array.isArray(payload.workspacePaths) ? payload.workspacePaths : []),
     ...(Array.isArray(payload.workspace_paths) ? payload.workspace_paths : []),
-    payload.cwd,
   ].filter((p) => typeof p === 'string' && p.trim());
 
+  const resolvedList = [];
+  const seen = new Set();
   for (const candidate of candidates) {
     const resolved = path.resolve(candidate);
+    if (seen.has(resolved)) continue;
+    if (fs.existsSync(resolved) && fs.statSync(resolved).isDirectory() && !isPluginInstallDir(resolved)) {
+      seen.add(resolved);
+      resolvedList.push(resolved);
+    }
+  }
+  return resolvedList;
+}
+
+function resolveProjectRoot(payload, extractedFiles = []) {
+  const workspacePaths = resolveWorkspacePaths(payload);
+  if (workspacePaths.length > 0) {
+    return workspacePaths[0];
+  }
+
+  if (typeof payload.cwd === 'string' && payload.cwd.trim()) {
+    const resolved = path.resolve(payload.cwd);
     if (fs.existsSync(resolved) && !isPluginInstallDir(resolved)) {
       return resolved;
     }
@@ -125,19 +143,20 @@ function collectModifiedFilesFromGit(projectRoot) {
  */
 export function handleHookEvent(rawPayload, dataDirInput) {
   const normalized = normalizeHookPayload(rawPayload);
+  const workspacePaths = resolveWorkspacePaths(normalized.rawPayload);
 
   if (normalized.eventName === 'SessionStart' || normalized.eventName === 'PreInvocation' || normalized.eventName === 'Stop') {
     const projectRoot = resolveProjectRoot(normalized.rawPayload);
     if (!projectRoot) {
       return { handled: false };
     }
-    recordSessionStart(projectRoot, normalized.sessionId, dataDirInput);
+    recordSessionStart(projectRoot, normalized.sessionId, dataDirInput, { workspacePaths });
     backfillSessionFromTranscript(
       projectRoot,
       normalized.sessionId,
       normalized.rawPayload.transcriptPath,
       dataDirInput,
-      { force: normalized.eventName === 'Stop' },
+      { force: normalized.eventName === 'Stop', workspacePaths },
     );
     return { handled: true, eventName: normalized.eventName };
   }
@@ -168,14 +187,16 @@ export function handleHookEvent(rawPayload, dataDirInput) {
 
     const files = extractFilePathsFromArgs(normalized.toolName, normalized.toolArgs);
     if (files.length === 0 && SHELL_TOOLS.has(lowerName) && initialRoot) {
-      files.push(...collectModifiedFilesFromGit(initialRoot));
+      for (const root of workspacePaths.length > 0 ? workspacePaths : [initialRoot]) {
+        files.push(...collectModifiedFilesFromGit(root));
+      }
     }
     const projectRoot = initialRoot || resolveProjectRoot(normalized.rawPayload, files);
     if (!projectRoot) {
       return { handled: false };
     }
     if (files.length > 0) {
-      recordTouchedFiles(projectRoot, normalized.sessionId, files, dataDirInput);
+      recordTouchedFiles(projectRoot, normalized.sessionId, files, dataDirInput, { workspacePaths });
     }
     return { handled: true, eventName: 'PostToolUse', fileCount: files.length };
   }

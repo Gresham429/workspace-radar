@@ -202,7 +202,7 @@ export function resolveSessionTranscriptPath(sessionId, explicitPath) {
  * Extract ONLY structural tool-call activity (tasks, focus, modified file paths) from a transcript.
  * Never reads or returns user prompts, model names, thinking text, or transcript paths.
  */
-export function extractStructuredSessionActivity(transcriptPath, projectRoot) {
+export function extractStructuredSessionActivity(transcriptPath, projectRoot, extraRoots = []) {
   if (!transcriptPath || !fs.existsSync(transcriptPath)) {
     return null;
   }
@@ -215,7 +215,14 @@ export function extractStructuredSessionActivity(transcriptPath, projectRoot) {
   }
 
   const resolvedRoot = path.resolve(projectRoot);
-  const workspaces = scanProjectWorkspaces(resolvedRoot).workspaces;
+  const allRoots = Array.from(
+    new Set(
+      [resolvedRoot, ...(Array.isArray(extraRoots) ? extraRoots : [])]
+        .filter((r) => typeof r === 'string' && r.trim())
+        .map((r) => path.resolve(r)),
+    ),
+  );
+  const workspaces = scanProjectWorkspaces(resolvedRoot, { extraRoots: allRoots.slice(1) }).workspaces;
   const content = fs.readFileSync(transcriptPath, 'utf8');
   const lines = content.split(/\r?\n/);
 
@@ -267,7 +274,8 @@ export function extractStructuredSessionActivity(transcriptPath, projectRoot) {
         const touched = extractFilePathsFromArgs(name, args);
         for (const item of touched) {
           const abs = path.isAbsolute(item.path) ? path.resolve(item.path) : path.resolve(resolvedRoot, item.path);
-          if (abs === resolvedRoot || abs.startsWith(resolvedRoot + path.sep)) {
+          const insideAnyRoot = allRoots.some((r) => abs === r || abs.startsWith(r + path.sep));
+          if (insideAnyRoot) {
             const entry = { path: abs, action: item.action };
             files.push(entry);
             if (i > lastPlanExitLine || i > lastStepLine) {

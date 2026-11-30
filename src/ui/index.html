@@ -8,7 +8,8 @@
   </head>
   <body>
     <div id="app" class="radar-shell">
-      <header class="topbar">
+      <div class="sticky-header">
+        <header class="topbar">
         <div class="topbar-left">
           <span class="brand-logo" aria-hidden="true">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -51,6 +52,7 @@
           </svg>
         </span>
         <code id="project-path-text" class="project-path-text"></code>
+        <span id="roots-count-pill" class="badge badge-muted hidden"></span>
         <span id="session-state-pill" class="badge badge-muted hidden"></span>
         <span id="synced-time" class="synced-time"></span>
         <button id="copy-project-path-btn" type="button" class="mini-btn" title="Copy local path">Copy</button>
@@ -60,7 +62,9 @@
         <input id="drawer-path-input" type="text" placeholder="/path/to/another/project" required />
         <button id="drawer-open-btn" type="submit" class="primary-btn">Open</button>
       </form>
+      </div>
 
+      <div class="radar-body">
       <div id="error-banner" class="error-banner hidden"></div>
 
       <section id="metrics-bar" class="metrics-bar hidden"></section>
@@ -117,6 +121,7 @@
           </form>
         </section>
       </main>
+      </div>
     </div>
     <!-- INLINE_SCRIPT -->
   </body>

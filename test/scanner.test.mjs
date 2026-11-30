@@ -137,3 +137,33 @@ test('does not double-count dirty files owned by child workspaces in Root', () =
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('scans multiple mounted project roots via extraRoots and maps files cleanly', () => {
+  const parent = makeTempDir('workspace-radar-multi-');
+  try {
+    const rootA = path.join(parent, 'paper-repo');
+    const rootB = path.join(parent, 'code-repo');
+    fs.mkdirSync(rootA, { recursive: true });
+    fs.mkdirSync(rootB, { recursive: true });
+    execFileSync('git', ['init', '-b', 'main'], { cwd: rootA, stdio: 'ignore' });
+    execFileSync('git', ['init', '-b', 'dev'], { cwd: rootB, stdio: 'ignore' });
+    fs.writeFileSync(path.join(rootA, 'main.tex'), '\\documentclass{article}\n');
+    fs.writeFileSync(path.join(rootB, 'kernel.cu'), '// gpu kernel\n');
+
+    const scan = scanProjectWorkspaces(rootA, { extraRoots: [rootB] });
+    assert.equal(scan.workspaceRoots.length, 2);
+
+    const wsA = scan.workspaces.find((w) => w.id === 'paper-repo');
+    const wsB = scan.workspaces.find((w) => w.id === 'code-repo');
+    assert.ok(wsA);
+    assert.ok(wsB);
+    assert.equal(wsA.git.dirtyCount, 1);
+    assert.equal(wsB.git.dirtyCount, 1);
+    assert.equal(wsB.git.branch, 'dev');
+
+    assert.equal(mapFileToWorkspace(rootA, path.join(rootB, 'kernel.cu'), scan.workspaces), 'code-repo');
+    assert.equal(mapFileToWorkspace(rootA, path.join(rootA, 'main.tex'), scan.workspaces), 'paper-repo');
+  } finally {
+    fs.rmSync(parent, { recursive: true, force: true });
+  }
+});

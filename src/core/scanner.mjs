@@ -151,7 +151,9 @@ function collectGitInfo(wsAbsPath) {
     };
   }
 
-  const branchRaw = runGit(wsAbsPath, ['rev-parse', '--abbrev-ref', 'HEAD']);
+  const branchRaw =
+    runGit(wsAbsPath, ['symbolic-ref', '--short', 'HEAD']) ||
+    runGit(wsAbsPath, ['rev-parse', '--abbrev-ref', 'HEAD']);
   const branch = branchRaw ? branchRaw.trim() : null;
 
   // Scope status to this workspace directory when inside a parent repo
@@ -298,137 +300,230 @@ function hasMeaningfulFiles(dirPath) {
   return entries.some((e) => e.isFile() || (e.isDirectory() && (e.name === 'src' || e.name === 'lib')));
 }
 
-/**
- * Discover all workspaces under `projectRoot` and gather live git/file metadata.
- */
-export function scanProjectWorkspaces(projectRoot) {
-  const resolvedRoot = path.resolve(projectRoot);
-  const { config, configPath, hasConfigFile } = loadWorkspaceConfig(resolvedRoot);
-  const ignoreSet = new Set(config.ignore.length ? config.ignore : DEFAULT_IGNORE);
-
+function discoverSubWorkspaces(rootAbs, ignoreSet, configWorkspaces = {}) {
   const candidateKinds = new Map();
 
-  // 1. Nested git repos
-  for (const rel of findNestedGitRepos(resolvedRoot, ignoreSet, 3)) {
+  for (const rel of findNestedGitRepos(rootAbs, ignoreSet, 3)) {
     candidateKinds.set(rel, 'git-repo');
   }
-
-  // 2. Monorepo declared patterns + standard container dirs
-  for (const pattern of detectMonorepoPatterns(resolvedRoot)) {
-    for (const rel of expandWorkspacePattern(resolvedRoot, pattern, ignoreSet)) {
+  for (const pattern of detectMonorepoPatterns(rootAbs)) {
+    for (const rel of expandWorkspacePattern(rootAbs, pattern, ignoreSet)) {
       if (!candidateKinds.has(rel)) candidateKinds.set(rel, 'package');
     }
   }
   for (const container of CONTAINER_DIRS) {
-    for (const rel of expandWorkspacePattern(resolvedRoot, `${container}/*`, ignoreSet)) {
+    for (const rel of expandWorkspacePattern(rootAbs, `${container}/*`, ignoreSet)) {
       if (!candidateKinds.has(rel)) candidateKinds.set(rel, 'package');
     }
   }
-
-  // 3. Explicit entries from `.workspace-map.json`
-  for (const rel of Object.keys(config.workspaces)) {
+  for (const rel of Object.keys(configWorkspaces)) {
     if (rel === '.') continue;
-    const abs = path.join(resolvedRoot, rel);
+    const abs = path.join(rootAbs, rel);
     if (fs.existsSync(abs) && fs.statSync(abs).isDirectory() && !candidateKinds.has(rel)) {
       candidateKinds.set(rel, 'module');
     }
   }
+  return candidateKinds;
+}
 
-  // 4. Meaningful top-level directories when project has few/no structured sub-workspaces
-  if (candidateKinds.size <= 1) {
-    for (const entry of safeReaddir(resolvedRoot)) {
-      if (!entry.isDirectory() || isIgnored(entry.name, ignoreSet)) continue;
-      if (CONTAINER_DIRS.includes(entry.name) && candidateKinds.size > 0) continue;
-      const rel = normalizeWorkspaceId(entry.name);
-      if (candidateKinds.has(rel)) continue;
-      const abs = path.join(resolvedRoot, entry.name);
-      if (hasMeaningfulFiles(abs)) {
-        candidateKinds.set(rel, 'module');
+function buildWorkspaceEntry({ id, absPath, relPath, kind, defaultName, meta, groupDefault, ignoreSet }) {
+  const pkg = safeReadJson(path.join(absPath, 'package.json'));
+  const resolvedDefaultName = defaultName || pkg?.name || path.basename(absPath);
+  const git = collectGitInfo(absPath);
+  const inferred = inferFolderDescription(absPath, relPath, kind, ignoreSet);
+
+  let description = '';
+  let descriptionEn = '';
+  let descriptionZh = '';
+  let descriptionSource = 'none';
+
+  const hasConfigDesc =
+    (meta.description !== undefined && String(meta.description).trim()) ||
+    (meta.descriptionZh !== undefined && String(meta.descriptionZh).trim()) ||
+    (meta.descriptionEn !== undefined && String(meta.descriptionEn).trim());
+
+  if (hasConfigDesc) {
+    const baseDesc = String(meta.description || '').trim();
+    descriptionZh =
+      String(meta.descriptionZh || '').trim() ||
+      (hasChinese(baseDesc) ? baseDesc : localizeEngineeringText(baseDesc, 'zh') || inferred.zh);
+    descriptionEn =
+      String(meta.descriptionEn || '').trim() ||
+      (!hasChinese(baseDesc) && baseDesc ? baseDesc : baseDesc || inferred.en);
+    description = baseDesc || descriptionZh || descriptionEn;
+    descriptionSource = 'config';
+  } else {
+    const readmeSummary = readFirstSummaryLine(absPath);
+    if (readmeSummary.text) {
+      description = readmeSummary.text;
+      if (hasChinese(readmeSummary.text)) {
+        descriptionZh = readmeSummary.text;
+        descriptionEn = inferred.en || readmeSummary.text;
+      } else {
+        descriptionEn = readmeSummary.text;
+        descriptionZh = localizeEngineeringText(readmeSummary.text, 'zh');
       }
+      descriptionSource = readmeSummary.source;
+    } else {
+      descriptionEn = inferred.en;
+      descriptionZh = inferred.zh;
+      description = inferred.zh;
+      descriptionSource = 'auto';
     }
   }
 
-  // 5. Always include fallback root workspace
-  candidateKinds.set('.', 'root');
+  return {
+    id,
+    name: meta.name || resolvedDefaultName,
+    relPath,
+    absPath,
+    displayPath: formatDisplayPath(absPath),
+    group: meta.group || groupDefault,
+    description,
+    descriptionEn,
+    descriptionZh,
+    descriptionSource,
+    fileCount: inferred.fileCount,
+    pinned: Boolean(meta.pinned),
+    kind,
+    git,
+  };
+}
+
+function deduplicateParentGitFiles(workspaces, parentWs, resolvedRoot) {
+  if (!parentWs || !Array.isArray(parentWs.git?.modifiedFiles) || parentWs.git.modifiedFiles.length === 0) {
+    return;
+  }
+  const ownOnly = parentWs.git.modifiedFiles.filter(
+    (f) => mapFileToWorkspace(resolvedRoot, f.absPath, workspaces) === parentWs.id,
+  );
+  parentWs.git = {
+    ...parentWs.git,
+    modifiedFiles: ownOnly,
+    dirtyCount: ownOnly.length,
+    stagedCount: ownOnly.filter(
+      (f) => f.status && f.status !== '??' && f.status !== 'M' && f.status !== 'A' && f.status !== 'D',
+    ).length,
+    untrackedCount: ownOnly.filter((f) => f.status === '??').length,
+  };
+}
+
+function assignRootIds(roots) {
+  const counts = new Map();
+  for (const r of roots) {
+    const base = path.basename(r) || 'root';
+    counts.set(base, (counts.get(base) || 0) + 1);
+  }
+  const used = new Set();
+  return roots.map((r) => {
+    const base = path.basename(r) || 'root';
+    let id = base;
+    if ((counts.get(base) || 0) > 1 || used.has(id)) {
+      const parent = path.basename(path.dirname(r));
+      id = parent ? `${parent}/${base}` : base;
+    }
+    used.add(id);
+    return { rootAbs: r, rootId: id };
+  });
+}
+
+/**
+ * Discover all workspaces under `projectRoot` (and optional `extraRoots`) and gather live git/file metadata.
+ */
+export function scanProjectWorkspaces(projectRoot, options = {}) {
+  const resolvedRoot = path.resolve(projectRoot);
+  const { config, configPath, hasConfigFile } = loadWorkspaceConfig(resolvedRoot);
+  const ignoreSet = new Set(config.ignore.length ? config.ignore : DEFAULT_IGNORE);
+
+  const rawRoots = [resolvedRoot, ...(Array.isArray(options.extraRoots) ? options.extraRoots : [])]
+    .filter((r) => typeof r === 'string' && r.trim())
+    .map((r) => path.resolve(r))
+    .filter((r) => fs.existsSync(r) && fs.statSync(r).isDirectory());
+  const allRoots = Array.from(new Set(rawRoots));
+  if (allRoots.length === 0) allRoots.push(resolvedRoot);
 
   const rootName = path.basename(resolvedRoot) || 'Root';
   const workspaces = [];
 
-  for (const [id, kind] of candidateKinds.entries()) {
-    const absPath = id === '.' ? resolvedRoot : path.join(resolvedRoot, id);
-    const meta = config.workspaces[id] || {};
-    const pkg = safeReadJson(path.join(absPath, 'package.json'));
-    const defaultName = id === '.' ? `${rootName} (Root)` : (pkg?.name || path.basename(absPath));
-    const git = collectGitInfo(absPath);
-    const inferred = inferFolderDescription(absPath, id, kind, ignoreSet);
+  if (allRoots.length === 1) {
+    const candidateKinds = discoverSubWorkspaces(resolvedRoot, ignoreSet, config.workspaces);
 
-    let description = '';
-    let descriptionEn = '';
-    let descriptionZh = '';
-    let descriptionSource = 'none';
-
-    const hasConfigDesc =
-      (meta.description !== undefined && String(meta.description).trim()) ||
-      (meta.descriptionZh !== undefined && String(meta.descriptionZh).trim()) ||
-      (meta.descriptionEn !== undefined && String(meta.descriptionEn).trim());
-
-    if (hasConfigDesc) {
-      const baseDesc = String(meta.description || '').trim();
-      descriptionZh = String(meta.descriptionZh || '').trim() || (hasChinese(baseDesc) ? baseDesc : localizeEngineeringText(baseDesc, 'zh') || inferred.zh);
-      descriptionEn = String(meta.descriptionEn || '').trim() || (!hasChinese(baseDesc) && baseDesc ? baseDesc : baseDesc || inferred.en);
-      description = baseDesc || descriptionZh || descriptionEn;
-      descriptionSource = 'config';
-    } else {
-      const readmeSummary = readFirstSummaryLine(absPath);
-      if (readmeSummary.text) {
-        description = readmeSummary.text;
-        if (hasChinese(readmeSummary.text)) {
-          descriptionZh = readmeSummary.text;
-          descriptionEn = inferred.en || readmeSummary.text;
-        } else {
-          descriptionEn = readmeSummary.text;
-          descriptionZh = localizeEngineeringText(readmeSummary.text, 'zh');
+    if (candidateKinds.size <= 1) {
+      for (const entry of safeReaddir(resolvedRoot)) {
+        if (!entry.isDirectory() || isIgnored(entry.name, ignoreSet)) continue;
+        if (CONTAINER_DIRS.includes(entry.name) && candidateKinds.size > 0) continue;
+        const rel = normalizeWorkspaceId(entry.name);
+        if (candidateKinds.has(rel)) continue;
+        const abs = path.join(resolvedRoot, entry.name);
+        if (hasMeaningfulFiles(abs)) {
+          candidateKinds.set(rel, 'module');
         }
-        descriptionSource = readmeSummary.source;
-      } else {
-        descriptionEn = inferred.en;
-        descriptionZh = inferred.zh;
-        description = inferred.zh;
-        descriptionSource = 'auto';
       }
     }
 
-    workspaces.push({
-      id,
-      name: meta.name || defaultName,
-      relPath: id,
-      absPath,
-      displayPath: formatDisplayPath(absPath),
-      group: meta.group || (id === '.' ? 'Root' : 'Workspaces'),
-      description,
-      descriptionEn,
-      descriptionZh,
-      descriptionSource,
-      fileCount: inferred.fileCount,
-      pinned: Boolean(meta.pinned),
-      kind,
-      git,
-    });
-  }
+    candidateKinds.set('.', 'root');
 
-  // Deduplicate Root (.) git dirty files so it does not double-count files owned by child workspaces
-  const rootWs = workspaces.find((w) => w.id === '.');
-  if (rootWs && Array.isArray(rootWs.git?.modifiedFiles) && rootWs.git.modifiedFiles.length > 0) {
-    const rootOnly = rootWs.git.modifiedFiles.filter(
-      (f) => mapFileToWorkspace(resolvedRoot, f.absPath, workspaces) === '.',
-    );
-    rootWs.git = {
-      ...rootWs.git,
-      modifiedFiles: rootOnly,
-      dirtyCount: rootOnly.length,
-      stagedCount: rootOnly.filter((f) => f.status && f.status !== '??' && f.status !== 'M' && f.status !== 'A' && f.status !== 'D').length,
-      untrackedCount: rootOnly.filter((f) => f.status === '??').length,
-    };
+    for (const [id, kind] of candidateKinds.entries()) {
+      const absPath = id === '.' ? resolvedRoot : path.join(resolvedRoot, id);
+      const meta = config.workspaces[id] || {};
+      workspaces.push(
+        buildWorkspaceEntry({
+          id,
+          absPath,
+          relPath: id,
+          kind,
+          defaultName: id === '.' ? `${rootName} (Root)` : undefined,
+          meta,
+          groupDefault: id === '.' ? 'Root' : 'Workspaces',
+          ignoreSet,
+        }),
+      );
+    }
+
+    deduplicateParentGitFiles(workspaces, workspaces.find((w) => w.id === '.'), resolvedRoot);
+  } else {
+    const labeledRoots = assignRootIds(allRoots);
+    const parentIds = [];
+
+    for (const { rootAbs, rootId } of labeledRoots) {
+      const hasGit = fs.existsSync(path.join(rootAbs, '.git'));
+      const rootMeta = config.workspaces[rootId] || {};
+      workspaces.push(
+        buildWorkspaceEntry({
+          id: rootId,
+          absPath: rootAbs,
+          relPath: rootId,
+          kind: hasGit ? 'git-repo' : 'module',
+          defaultName: path.basename(rootAbs) || rootId,
+          meta: rootMeta,
+          groupDefault: 'Roots',
+          ignoreSet,
+        }),
+      );
+      parentIds.push(rootId);
+
+      const subKinds = discoverSubWorkspaces(rootAbs, ignoreSet, {});
+      for (const [subRel, subKind] of subKinds.entries()) {
+        const subId = `${rootId}/${subRel}`;
+        const subAbs = path.join(rootAbs, subRel);
+        const subMeta = config.workspaces[subId] || {};
+        workspaces.push(
+          buildWorkspaceEntry({
+            id: subId,
+            absPath: subAbs,
+            relPath: subId,
+            kind: subKind,
+            meta: subMeta,
+            groupDefault: rootId,
+            ignoreSet,
+          }),
+        );
+      }
+    }
+
+    for (const parentId of parentIds) {
+      deduplicateParentGitFiles(workspaces, workspaces.find((w) => w.id === parentId), resolvedRoot);
+    }
   }
 
   // Sort: pinned first, then non-root alphabetically, root last
@@ -441,6 +536,7 @@ export function scanProjectWorkspaces(projectRoot) {
 
   return {
     projectRoot: resolvedRoot,
+    workspaceRoots: allRoots,
     displayPath: formatDisplayPath(resolvedRoot),
     projectName: rootName,
     generatedAt: new Date().toISOString(),
@@ -452,29 +548,32 @@ export function scanProjectWorkspaces(projectRoot) {
 }
 
 /**
- * Resolve a file path inside `projectRoot` to the most specific matching workspace id.
+ * Resolve a file path inside `projectRoot` (or mounted roots) to the most specific matching workspace id.
  */
 export function mapFileToWorkspace(projectRoot, filePath, workspaces) {
   const resolvedRoot = path.resolve(projectRoot);
   const absFile = path.isAbsolute(filePath)
     ? path.resolve(filePath)
     : path.resolve(resolvedRoot, filePath);
-  const rel = toPosix(path.relative(resolvedRoot, absFile));
 
-  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) {
-    return '.';
-  }
-
-  let bestId = '.';
+  let bestId = null;
   let bestLen = -1;
+
   for (const ws of workspaces) {
-    if (ws.relPath === '.') continue;
-    if (rel === ws.relPath || rel.startsWith(`${ws.relPath}/`)) {
-      if (ws.relPath.length > bestLen) {
-        bestLen = ws.relPath.length;
+    if (!ws || ws.id === '.' || !ws.absPath) continue;
+    const wsAbs = path.resolve(ws.absPath);
+    if (absFile === wsAbs || absFile.startsWith(wsAbs + path.sep)) {
+      if (wsAbs.length > bestLen) {
+        bestLen = wsAbs.length;
         bestId = ws.id;
       }
     }
   }
-  return bestId;
+
+  if (bestId) return bestId;
+
+  const hasDotRoot = workspaces.some((w) => w.id === '.');
+  if (hasDotRoot) return '.';
+
+  return workspaces[0]?.id || '.';
 }

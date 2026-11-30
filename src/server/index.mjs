@@ -125,6 +125,7 @@ const TOOL_DEFINITIONS = [
       type: 'object',
       properties: {
         projectRoot: { type: 'string', description: 'Optional absolute project root path.' },
+        workspacePaths: { type: 'array', items: { type: 'string' }, description: 'Optional additional mounted project roots.' },
         sessionId: { type: 'string', description: 'Optional session identifier.' },
       },
     },
@@ -147,6 +148,7 @@ const TOOL_DEFINITIONS = [
       type: 'object',
       properties: {
         projectRoot: { type: 'string', description: 'Absolute path to the project root.' },
+        workspacePaths: { type: 'array', items: { type: 'string' }, description: 'Optional additional mounted project roots.' },
         sessionId: { type: 'string', description: 'Optional session identifier.' },
       },
     },
@@ -370,7 +372,8 @@ export function createRadarServer({ dataDir }) {
       const projectRoot = resolveTargetProject(args.projectRoot, dataDir);
       if (!projectRoot) return emptySnapshotResponse(dataDir);
       const force = name === 'workspace_radar_ui_refresh' || name === 'workspace_radar_open';
-      const snapshot = getProjectSnapshot(projectRoot, args.sessionId, dataDir, { force });
+      const workspacePaths = Array.isArray(args.workspacePaths) ? args.workspacePaths : undefined;
+      const snapshot = getProjectSnapshot(projectRoot, args.sessionId, dataDir, { force, workspacePaths });
       return snapshotResponse(snapshot);
     }
 
