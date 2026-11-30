@@ -25,6 +25,10 @@
           </div>
         </div>
         <div class="topbar-actions">
+          <div id="lang-toggle" class="lang-toggle" role="group" aria-label="Language">
+            <button type="button" class="lang-btn active" data-lang="zh">中</button>
+            <button type="button" class="lang-btn" data-lang="en">EN</button>
+          </div>
           <button id="open-path-btn" class="icon-btn" title="Open project path" aria-label="Open project path">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
               <line x1="12" y1="5" x2="12" y2="19"></line>
@@ -52,7 +56,7 @@
 
       <form id="path-drawer" class="path-drawer hidden">
         <input id="drawer-path-input" type="text" placeholder="/path/to/another/project" required />
-        <button type="submit" class="primary-btn">Open</button>
+        <button id="drawer-open-btn" type="submit" class="primary-btn">Open</button>
       </form>
 
       <div id="error-banner" class="error-banner hidden"></div>
@@ -72,17 +76,17 @@
 
       <main class="main-content">
         <section id="empty-state" class="empty-state hidden">
-          <h2>No project loaded</h2>
-          <p>Enter a project folder path to scan its workspaces and track session changes.</p>
+          <h2 id="empty-title">No project loaded</h2>
+          <p id="empty-desc">Enter a project folder path to scan its workspaces and track session changes.</p>
           <form id="scan-path-form" class="inline-form">
             <input id="scan-path-input" type="text" placeholder="/path/to/your/project" required />
-            <button type="submit" class="primary-btn">Scan</button>
+            <button id="empty-scan-btn" type="submit" class="primary-btn">Scan</button>
           </form>
         </section>
 
         <section id="workspaces-section" class="section hidden">
           <div class="section-head">
-            <h3>Workspaces</h3>
+            <h3 id="workspaces-heading">Workspaces</h3>
             <span id="workspaces-summary" class="badge badge-muted">0</span>
           </div>
           <div id="workspaces-list" class="workspaces-list"></div>
@@ -90,7 +94,7 @@
 
         <section id="tasks-section" class="section hidden">
           <div class="section-head">
-            <h3>Progress Kanban</h3>
+            <h3 id="tasks-heading">Progress Kanban</h3>
             <span id="tasks-summary" class="badge badge-muted">0/0</span>
           </div>
           <div id="kanban-board" class="kanban-board"></div>
@@ -104,7 +108,7 @@
               <option value="in_progress">Doing</option>
               <option value="done">Done</option>
             </select>
-            <button type="submit" class="primary-btn">Add</button>
+            <button id="add-task-btn" type="submit" class="primary-btn">Add</button>
           </form>
         </section>
       </main>

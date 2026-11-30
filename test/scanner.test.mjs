@@ -102,12 +102,15 @@ test('infers role-aware folder descriptions and local displayPath when README is
     const tbls = scan.workspaces.find((w) => w.id === 'tables');
 
     assert.equal(figs.descriptionSource, 'auto');
-    assert.match(figs.description, /Figures & charts/);
-    assert.match(figs.description, /a800-qps\.tex/);
+    assert.match(figs.descriptionEn, /Figures & charts/);
+    assert.match(figs.descriptionZh, /图表与可视化/);
+    assert.match(figs.descriptionEn, /a800-qps\.tex/);
     assert.ok(figs.displayPath.endsWith('/figures'));
 
-    assert.match(secs.description, /Document sections/);
-    assert.match(tbls.description, /Data & LaTeX tables/);
+    assert.match(secs.descriptionEn, /Document sections/);
+    assert.match(secs.descriptionZh, /论文章节/);
+    assert.match(tbls.descriptionEn, /Data & LaTeX tables/);
+    assert.match(tbls.descriptionZh, /数据与 LaTeX 表格/);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

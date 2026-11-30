@@ -42,6 +42,12 @@ function sanitizeWorkspaceMeta(raw = {}) {
   if (typeof raw.description === 'string') {
     entry.description = raw.description.trim();
   }
+  if (typeof raw.descriptionZh === 'string') {
+    entry.descriptionZh = raw.descriptionZh.trim();
+  }
+  if (typeof raw.descriptionEn === 'string') {
+    entry.descriptionEn = raw.descriptionEn.trim();
+  }
   if (typeof raw.pinned === 'boolean') {
     entry.pinned = raw.pinned;
   }
@@ -137,6 +143,12 @@ export function upsertWorkspaceEntry(projectRoot, relPath, patch) {
   }
   if (patch.description !== undefined) {
     merged.description = String(patch.description ?? '').trim();
+  }
+  if (patch.descriptionZh !== undefined) {
+    merged.descriptionZh = String(patch.descriptionZh ?? '').trim();
+  }
+  if (patch.descriptionEn !== undefined) {
+    merged.descriptionEn = String(patch.descriptionEn ?? '').trim();
   }
   if (patch.pinned !== undefined) {
     merged.pinned = Boolean(patch.pinned);

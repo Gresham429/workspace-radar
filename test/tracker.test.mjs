@@ -6,12 +6,15 @@ import { test } from 'node:test';
 import {
   addTask,
   deleteTask,
+  getPreferences,
   getProjectSnapshot,
   recordSessionStart,
   recordTouchedFiles,
+  setPreferences,
   syncSessionPlan,
   toggleTaskStatus,
 } from '../src/core/tracker.mjs';
+import { localizeEngineeringText } from '../src/core/i18n.mjs';
 
 function makeTempDir(prefix) {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -70,6 +73,13 @@ test('tracks session touched files, tasks, and workspace attribution', () => {
     assert.equal(snapshot.session.summary, 'Wire frontend login to backend API');
     assert.ok(Array.isArray(snapshot.sessions));
     assert.equal(snapshot.sessions[0].sessionId, 'sess-1');
+    assert.equal(snapshot.lang, 'zh');
+    assert.match(snapshot.session.tasks[0].titleZh, /新增/);
+    assert.equal(localizeEngineeringText('Fix script and DryRun V100 launch', 'zh'), '修复 脚本 并 预检 V100 启动');
+
+    setPreferences({ lang: 'en' }, dataDir);
+    assert.equal(getPreferences(dataDir).lang, 'en');
+    assert.equal(getProjectSnapshot(root, 'sess-1', dataDir).lang, 'en');
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
     fs.rmSync(dataDir, { recursive: true, force: true });

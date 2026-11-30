@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { mapFileToWorkspace, scanProjectWorkspaces } from './scanner.mjs';
+import { hasChinese, localizeEngineeringText } from './i18n.mjs';
 import { extractStructuredSessionActivity, resolveSessionTranscriptPath } from './session-sync.mjs';
 
 function toPosix(p) {
@@ -66,6 +67,33 @@ function loadProjectState(dataDir, projectRoot) {
   });
 }
 
+function normalizeLang(lang) {
+  return lang === 'en' ? 'en' : 'zh';
+}
+
+export function getPreferences(dataDirInput) {
+  const dataDir = resolveDataDir(dataDirInput);
+  const index = readJsonSafe(indexFilePath(dataDir), {});
+  const lang = normalizeLang(index?.preferences?.lang);
+  return { lang };
+}
+
+export function setPreferences(patch = {}, dataDirInput) {
+  const dataDir = resolveDataDir(dataDirInput);
+  const idxPath = indexFilePath(dataDir);
+  const index = readJsonSafe(idxPath, { recentProjects: [] });
+  const prevPrefs = index.preferences || {};
+  const nextPrefs = {
+    ...prevPrefs,
+    lang: patch.lang !== undefined ? normalizeLang(patch.lang) : normalizeLang(prevPrefs.lang),
+  };
+  atomicWriteJson(idxPath, {
+    recentProjects: Array.isArray(index.recentProjects) ? index.recentProjects : [],
+    preferences: nextPrefs,
+  });
+  return nextPrefs;
+}
+
 function touchProjectIndex(dataDir, projectRoot, sessionId) {
   const resolvedRoot = path.resolve(projectRoot);
   const idxPath = indexFilePath(dataDir);
@@ -82,7 +110,10 @@ function touchProjectIndex(dataDir, projectRoot, sessionId) {
     activeSessionId: sessionId || null,
   });
 
-  atomicWriteJson(idxPath, { recentProjects: filtered.slice(0, 30) });
+  atomicWriteJson(idxPath, {
+    recentProjects: filtered.slice(0, 30),
+    preferences: { lang: normalizeLang(index?.preferences?.lang) },
+  });
 }
 
 function saveProjectState(dataDir, projectRoot, state) {
@@ -197,19 +228,31 @@ export function syncSessionPlan(projectRoot, sessionId, updates = {}, dataDirInp
   if (typeof updates.summary === 'string') {
     session.summary = updates.summary.trim();
   }
+  if (typeof updates.summaryZh === 'string') {
+    session.summaryZh = updates.summaryZh.trim();
+  }
+  if (typeof updates.summaryEn === 'string') {
+    session.summaryEn = updates.summaryEn.trim();
+  }
 
   if (Array.isArray(updates.tasks)) {
     const incoming = updates.tasks
       .filter((t) => t && typeof t.title === 'string' && t.title.trim())
-      .map((t) => ({
-        id: t.id ? String(t.id) : makeTaskId(),
-        title: t.title.trim(),
-        status: normalizeTaskStatus(t.status),
-        workspaces: Array.isArray(t.workspaces)
-          ? Array.from(new Set(t.workspaces.map((w) => String(w).trim()).filter(Boolean)))
-          : [],
-        updatedAt: now,
-      }));
+      .map((t) => {
+        const cleanTitle = t.title.trim();
+        const item = {
+          id: t.id ? String(t.id) : makeTaskId(),
+          title: cleanTitle,
+          status: normalizeTaskStatus(t.status),
+          workspaces: Array.isArray(t.workspaces)
+            ? Array.from(new Set(t.workspaces.map((w) => String(w).trim()).filter(Boolean)))
+            : [],
+          updatedAt: now,
+        };
+        if (typeof t.titleZh === 'string' && t.titleZh.trim()) item.titleZh = t.titleZh.trim();
+        if (typeof t.titleEn === 'string' && t.titleEn.trim()) item.titleEn = t.titleEn.trim();
+        return item;
+      });
 
     if (updates.replaceTasks) {
       session.tasks = incoming;
@@ -222,12 +265,16 @@ export function syncSessionPlan(projectRoot, sessionId, updates = {}, dataDirInp
         if (existingByTitle) {
           existingByTitle.status = task.status;
           existingByTitle.workspaces = task.workspaces.length ? task.workspaces : existingByTitle.workspaces;
+          if (task.titleZh) existingByTitle.titleZh = task.titleZh;
+          if (task.titleEn) existingByTitle.titleEn = task.titleEn;
           existingByTitle.updatedAt = now;
         } else if (byId.has(task.id)) {
           const target = byId.get(task.id);
           target.title = task.title;
           target.status = task.status;
           target.workspaces = task.workspaces;
+          if (task.titleZh) target.titleZh = task.titleZh;
+          if (task.titleEn) target.titleEn = task.titleEn;
           target.updatedAt = now;
         } else {
           session.tasks.push(task);
@@ -447,7 +494,18 @@ export function getProjectSnapshot(projectRoot, sessionId, dataDirInput) {
     filesByWorkspace.set(wsId, list);
   }
 
-  const tasks = Array.isArray(session.tasks) ? session.tasks : [];
+  const rawTasks = Array.isArray(session.tasks) ? session.tasks : [];
+  const tasks = rawTasks.map((t) => {
+    const baseTitle = String(t.title || '').trim();
+    const titleZh = t.titleZh || (hasChinese(baseTitle) ? baseTitle : localizeEngineeringText(baseTitle, 'zh'));
+    const titleEn = t.titleEn || baseTitle;
+    return {
+      ...t,
+      title: baseTitle,
+      titleZh,
+      titleEn,
+    };
+  });
 
   const workspaces = scan.workspaces.map((ws) => {
     const sessionFiles = (filesByWorkspace.get(ws.id) || []).sort((a, b) =>
@@ -500,7 +558,13 @@ export function getProjectSnapshot(projectRoot, sessionId, dataDirInput) {
     });
   }
 
+  const prefs = getPreferences(dataDir);
+  const rawSummary = session.summary || '';
+  const summaryZh = session.summaryZh || (hasChinese(rawSummary) ? rawSummary : localizeEngineeringText(rawSummary, 'zh'));
+  const summaryEn = session.summaryEn || rawSummary;
+
   return {
+    lang: prefs.lang,
     projectRoot: scan.projectRoot,
     displayPath: scan.displayPath,
     projectName: scan.projectName,
@@ -511,7 +575,9 @@ export function getProjectSnapshot(projectRoot, sessionId, dataDirInput) {
       sessionId: effectiveSessionId,
       startedAt: session.startedAt,
       updatedAt: session.updatedAt,
-      summary: session.summary || '',
+      summary: rawSummary,
+      summaryZh,
+      summaryEn,
       touchedFileCount: Object.keys(session.touchedFiles || {}).length,
       tasks,
     },

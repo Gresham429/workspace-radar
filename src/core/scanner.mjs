@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { DEFAULT_IGNORE, loadWorkspaceConfig, normalizeWorkspaceId } from './config.mjs';
+import { buildBilingualFolderDescription, hasChinese, localizeEngineeringText } from './i18n.mjs';
 
 const CONTAINER_DIRS = ['packages', 'apps', 'services', 'libs', 'modules', 'crates', 'projects'];
 const PROJECT_MARKERS = [
@@ -44,37 +45,6 @@ function isIgnored(name, ignoreSet) {
   if (name.startsWith('.') && name !== '.') return true;
   return ignoreSet.has(name);
 }
-
-const ROLE_LABELS = {
-  figures: 'Figures & charts',
-  figs: 'Figures & charts',
-  plots: 'Plots & figures',
-  sections: 'Document sections',
-  chapters: 'Document chapters',
-  tables: 'Data & LaTeX tables',
-  src: 'Core source modules',
-  lib: 'Shared library code',
-  core: 'Core engine modules',
-  test: 'Test suite',
-  tests: 'Test suite',
-  scripts: 'Automation & build scripts',
-  bin: 'CLI & binary wrappers',
-  docs: 'Documentation',
-  assets: 'Static assets & icons',
-  adapters: 'Host & platform adapters',
-  data: 'Datasets & inputs',
-  datasets: 'Datasets & benchmarks',
-  experiments: 'Experiments & runs',
-  exp: 'Experiments & runs',
-  web: 'Frontend web app',
-  frontend: 'Frontend UI',
-  ui: 'Interactive UI',
-  api: 'Backend API service',
-  server: 'Server implementation',
-  backend: 'Backend service',
-  rules: 'Agent rules',
-  skills: 'Agent skills',
-};
 
 export function formatDisplayPath(absPath) {
   const resolved = path.resolve(absPath);
@@ -124,7 +94,6 @@ function inferFolderDescription(absPath, relPath, kind, ignoreSet) {
   const files = entries.filter((e) => e.isFile()).sort((a, b) => a.name.localeCompare(b.name));
   const dirs = entries.filter((e) => e.isDirectory()).sort((a, b) => a.name.localeCompare(b.name));
 
-  // If a subfolder only wraps nested directories (e.g., skills/<name>), peek one level
   const extCounts = new Map();
   for (const f of files) {
     const ext = path.extname(f.name).toLowerCase() || 'file';
@@ -133,37 +102,23 @@ function inferFolderDescription(absPath, relPath, kind, ignoreSet) {
   const topExt = [...extCounts.entries()].sort((a, b) => b[1] - a[1])[0];
 
   const baseName = relPath === '.' ? '' : path.basename(relPath).toLowerCase();
-  const roleLabel =
-    ROLE_LABELS[baseName] ||
-    (kind === 'git-repo'
-      ? 'Nested Git repository'
-      : kind === 'package'
-        ? 'Workspace package'
-        : kind === 'root'
-          ? 'Project root'
-          : 'Project module');
-
-  const countParts = [];
-  if (files.length > 0) {
-    if (topExt && topExt[0] !== 'file' && topExt[1] >= Math.ceil(files.length * 0.6)) {
-      countParts.push(`${files.length} ${topExt[0]} file${files.length > 1 ? 's' : ''}`);
-    } else {
-      countParts.push(`${files.length} file${files.length > 1 ? 's' : ''}`);
-    }
-  }
-  if (dirs.length > 0) {
-    countParts.push(`${dirs.length} subdir${dirs.length > 1 ? 's' : ''}`);
-  }
-
   const samples = [...files.slice(0, 3).map((f) => f.name)];
   if (samples.length < 3 && dirs.length > 0) {
     samples.push(...dirs.slice(0, 3 - samples.length).map((d) => `${d.name}/`));
   }
 
-  const countText = countParts.length > 0 ? countParts.join(', ') : 'empty';
-  const sampleText = samples.length > 0 ? ` (${samples.join(', ')})` : '';
+  const bilingual = buildBilingualFolderDescription({
+    baseName,
+    kind,
+    fileCount: files.length,
+    dirCount: dirs.length,
+    topExt,
+    samples,
+  });
+
   return {
-    description: `${roleLabel} · ${countText}${sampleText}`.slice(0, 160),
+    en: bilingual.en,
+    zh: bilingual.zh,
     fileCount: files.length,
   };
 }
@@ -408,17 +363,37 @@ export function scanProjectWorkspaces(projectRoot) {
     const inferred = inferFolderDescription(absPath, id, kind, ignoreSet);
 
     let description = '';
+    let descriptionEn = '';
+    let descriptionZh = '';
     let descriptionSource = 'none';
-    if (meta.description !== undefined && String(meta.description).trim()) {
-      description = String(meta.description).trim();
+
+    const hasConfigDesc =
+      (meta.description !== undefined && String(meta.description).trim()) ||
+      (meta.descriptionZh !== undefined && String(meta.descriptionZh).trim()) ||
+      (meta.descriptionEn !== undefined && String(meta.descriptionEn).trim());
+
+    if (hasConfigDesc) {
+      const baseDesc = String(meta.description || '').trim();
+      descriptionZh = String(meta.descriptionZh || '').trim() || (hasChinese(baseDesc) ? baseDesc : localizeEngineeringText(baseDesc, 'zh') || inferred.zh);
+      descriptionEn = String(meta.descriptionEn || '').trim() || (!hasChinese(baseDesc) && baseDesc ? baseDesc : baseDesc || inferred.en);
+      description = baseDesc || descriptionZh || descriptionEn;
       descriptionSource = 'config';
     } else {
       const readmeSummary = readFirstSummaryLine(absPath);
       if (readmeSummary.text) {
         description = readmeSummary.text;
+        if (hasChinese(readmeSummary.text)) {
+          descriptionZh = readmeSummary.text;
+          descriptionEn = inferred.en || readmeSummary.text;
+        } else {
+          descriptionEn = readmeSummary.text;
+          descriptionZh = localizeEngineeringText(readmeSummary.text, 'zh');
+        }
         descriptionSource = readmeSummary.source;
       } else {
-        description = inferred.description;
+        descriptionEn = inferred.en;
+        descriptionZh = inferred.zh;
+        description = inferred.zh;
         descriptionSource = 'auto';
       }
     }
@@ -431,6 +406,8 @@ export function scanProjectWorkspaces(projectRoot) {
       displayPath: formatDisplayPath(absPath),
       group: meta.group || (id === '.' ? 'Root' : 'Workspaces'),
       description,
+      descriptionEn,
+      descriptionZh,
       descriptionSource,
       fileCount: inferred.fileCount,
       pinned: Boolean(meta.pinned),

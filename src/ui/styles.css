@@ -136,6 +136,32 @@ body {
   flex-shrink: 0;
 }
 
+.lang-toggle {
+  display: inline-flex;
+  align-items: center;
+  background: var(--bg-1);
+  border: 1px solid var(--border-2);
+  border-radius: 7px;
+  padding: 2px;
+}
+
+.lang-btn {
+  border: 0;
+  background: transparent;
+  color: var(--fg-2);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.lang-btn.active {
+  background: color-mix(in srgb, var(--hue-indigo) 14%, var(--bg-1));
+  color: var(--hue-indigo);
+}
+
 .icon-btn,
 .ghost-btn,
 .primary-btn {

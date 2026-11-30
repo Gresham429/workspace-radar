@@ -19,10 +19,12 @@ import { scanProjectWorkspaces } from '../core/scanner.mjs';
 import {
   addTask,
   deleteTask,
+  getPreferences,
   getProjectSnapshot,
   listRecentProjects,
   resolveDataDir,
   resolveDefaultProject,
+  setPreferences,
   syncSessionPlan,
   toggleTaskStatus,
 } from '../core/tracker.mjs';
@@ -160,6 +162,8 @@ const TOOL_DEFINITIONS = [
         projectRoot: { type: 'string', description: 'Absolute path to the project root.' },
         sessionId: { type: 'string', description: 'Optional session identifier.' },
         summary: { type: 'string', description: 'Concise 1-line summary of the session focus.' },
+        summaryZh: { type: 'string', description: 'Optional Chinese summary of the session focus.' },
+        summaryEn: { type: 'string', description: 'Optional English summary of the session focus.' },
         replaceTasks: { type: 'boolean', description: 'If true, replace existing session tasks.' },
         tasks: {
           type: 'array',
@@ -169,6 +173,8 @@ const TOOL_DEFINITIONS = [
             properties: {
               id: { type: 'string' },
               title: { type: 'string' },
+              titleZh: { type: 'string' },
+              titleEn: { type: 'string' },
               status: { type: 'string', enum: ['done', 'in_progress', 'todo'] },
               workspaces: { type: 'array', items: { type: 'string' } },
             },
@@ -255,7 +261,25 @@ const TOOL_DEFINITIONS = [
         name: { type: 'string' },
         group: { type: 'string' },
         description: { type: 'string' },
+        descriptionZh: { type: 'string' },
+        descriptionEn: { type: 'string' },
         pinned: { type: 'boolean' },
+        lang: { type: 'string', enum: ['zh', 'en'] },
+      },
+    },
+    _meta: { ui: { visibility: ['app'] } },
+  },
+  {
+    name: 'workspace_radar_ui_prefs',
+    title: 'Update UI Preferences',
+    description: 'App-only UI language preference update.',
+    inputSchema: {
+      type: 'object',
+      required: ['lang'],
+      properties: {
+        lang: { type: 'string', enum: ['zh', 'en'] },
+        projectRoot: { type: 'string' },
+        sessionId: { type: 'string' },
       },
     },
     _meta: { ui: { visibility: ['app'] } },
@@ -271,8 +295,10 @@ const TOOL_DEFINITIONS = [
 
 function emptySnapshotResponse(dataDir) {
   const recentProjects = listRecentProjects(dataDir);
+  const prefs = getPreferences(dataDir);
   const structured = {
     empty: true,
+    lang: prefs.lang,
     projectRoot: null,
     projectName: 'No Project Selected',
     counts: { totalWorkspaces: 0, touchedWorkspaces: 0, dirtyWorkspaces: 0, totalTasks: 0, doneTasks: 0 },
@@ -352,12 +378,16 @@ export function createRadarServer({ dataDir }) {
           projectRoot: z.string().min(1),
           sessionId: z.string().optional(),
           summary: z.string().optional(),
+          summaryZh: z.string().optional(),
+          summaryEn: z.string().optional(),
           replaceTasks: z.boolean().optional(),
           tasks: z
             .array(
               z.object({
                 id: z.string().optional(),
                 title: z.string().min(1),
+                titleZh: z.string().optional(),
+                titleEn: z.string().optional(),
                 status: z.enum(['done', 'in_progress', 'todo']).optional(),
                 workspaces: z.array(z.string()).optional(),
               }),
@@ -379,6 +409,8 @@ export function createRadarServer({ dataDir }) {
         parsed.sessionId,
         {
           summary: parsed.summary,
+          summaryZh: parsed.summaryZh,
+          summaryEn: parsed.summaryEn,
           replaceTasks: parsed.replaceTasks,
           tasks: parsed.tasks,
           touchedFiles: parsed.touchedFiles,
@@ -483,17 +515,49 @@ export function createRadarServer({ dataDir }) {
           name: z.string().optional(),
           group: z.string().optional(),
           description: z.string().optional(),
+          descriptionZh: z.string().optional(),
+          descriptionEn: z.string().optional(),
           pinned: z.boolean().optional(),
+          lang: z.enum(['zh', 'en']).optional(),
         })
         .parse(args);
 
-      upsertWorkspaceEntry(parsed.projectRoot, parsed.workspaceId, {
+      const patch = {
         name: parsed.name,
         group: parsed.group,
         description: parsed.description,
+        descriptionZh: parsed.descriptionZh,
+        descriptionEn: parsed.descriptionEn,
         pinned: parsed.pinned,
-      });
+      };
+      if (parsed.description !== undefined) {
+        if (parsed.lang === 'zh' && parsed.descriptionZh === undefined) {
+          patch.descriptionZh = parsed.description;
+          delete patch.description;
+        } else if (parsed.lang === 'en' && parsed.descriptionEn === undefined) {
+          patch.descriptionEn = parsed.description;
+          delete patch.description;
+        }
+      }
+
+      upsertWorkspaceEntry(parsed.projectRoot, parsed.workspaceId, patch);
       const snapshot = getProjectSnapshot(parsed.projectRoot, parsed.sessionId, dataDir);
+      return snapshotResponse(snapshot);
+    }
+
+    if (name === 'workspace_radar_ui_prefs') {
+      const parsed = z
+        .object({
+          lang: z.enum(['zh', 'en']),
+          projectRoot: z.string().optional(),
+          sessionId: z.string().optional(),
+        })
+        .parse(args);
+
+      setPreferences({ lang: parsed.lang }, dataDir);
+      const projectRoot = resolveTargetProject(parsed.projectRoot, dataDir);
+      if (!projectRoot) return emptySnapshotResponse(dataDir);
+      const snapshot = getProjectSnapshot(projectRoot, parsed.sessionId, dataDir);
       return snapshotResponse(snapshot);
     }
 

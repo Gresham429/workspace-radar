@@ -17,6 +17,125 @@ const HUE_PALETTE = [
   'var(--hue-rose)',
 ];
 
+const UI_TEXT = {
+  zh: {
+    noProjects: '暂无项目',
+    openPathTitle: '打开其他项目目录',
+    refreshTitle: '刷新工作区与进度',
+    drawerPlaceholder: '输入项目绝对路径，例如 /Users/...',
+    openBtn: '打开',
+    copy: '复制',
+    copied: '已复制',
+    copyLocalPath: '复制本地路径',
+    kpiWorkspaces: '工作区',
+    kpiTouched: '本会话改动',
+    kpiDirty: 'Git 未提交',
+    kpiDone: '已完成任务',
+    focusTag: '当前焦点',
+    tabAll: '全部',
+    tabTouched: '本会话改动',
+    tabDirty: 'Git 脏文件',
+    searchPlaceholder: '搜索工作区、路径或文件名...',
+    emptyTitle: '尚未加载项目',
+    emptyDesc: '输入项目根目录路径即可扫描子工作区并追踪当前会话改动。',
+    emptyScanPlaceholder: '/path/to/your/project',
+    scanBtn: '扫描',
+    workspacesHeading: '工作区总览',
+    tasksHeading: '进度看板',
+    noFilterMatch: '没有符合当前筛选条件的工作区。',
+    sessionBadge: (n) => `${n} 处改动`,
+    dirtyBadge: (n) => `${n} 未提交`,
+    taskBadge: (n) => `${n} 项任务`,
+    tagNote: '备注',
+    tagAuto: '自动',
+    focusBtn: '聚焦',
+    focusBtnTitle: '将该工作区路径附加到下一条消息',
+    noteBtn: '备注',
+    closeBtn: '收起',
+    notePlaceholder: '输入一行工作区职责说明，将保存到 .workspace-map.json',
+    saveBtn: '保存',
+    touchedSection: '本会话改动文件',
+    dirtySection: 'Git 未提交文件',
+    cleanHint: '工作区干净，本次会话暂无改动记录。',
+    kanbanEmptyBanner: '任务会自动从 Agent 步骤（update_steps / workspace_radar_sync_plan）同步，也可在下方手动添加。',
+    laneDoing: '进行中',
+    laneNext: '下一步',
+    laneDone: '已完成',
+    laneEmpty: '暂无事项',
+    moveStart: '开始',
+    moveDone: '完成',
+    moveNext: '待办',
+    moveReopen: '重开',
+    removeTaskTitle: '删除任务',
+    taskPlaceholder: '添加任务或下一步计划...',
+    anyWorkspace: '不限工作区',
+    statusNext: '下一步',
+    statusDoing: '进行中',
+    statusDone: '已完成',
+    addBtn: '添加',
+    errServer: '与 Workspace Radar 服务通信失败。',
+    errConnect: 'Workspace Radar 连接宿主失败。',
+  },
+  en: {
+    noProjects: 'No projects',
+    openPathTitle: 'Open another project folder',
+    refreshTitle: 'Refresh workspaces',
+    drawerPlaceholder: '/path/to/another/project',
+    openBtn: 'Open',
+    copy: 'Copy',
+    copied: 'Copied',
+    copyLocalPath: 'Copy local path',
+    kpiWorkspaces: 'Workspaces',
+    kpiTouched: 'Session Touched',
+    kpiDirty: 'Git Dirty',
+    kpiDone: 'Tasks Done',
+    focusTag: 'Focus',
+    tabAll: 'All',
+    tabTouched: 'Touched',
+    tabDirty: 'Git Dirty',
+    searchPlaceholder: 'Filter workspaces, paths, or files...',
+    emptyTitle: 'No project loaded',
+    emptyDesc: 'Enter a project folder path to scan its workspaces and track session changes.',
+    emptyScanPlaceholder: '/path/to/your/project',
+    scanBtn: 'Scan',
+    workspacesHeading: 'Workspaces',
+    tasksHeading: 'Progress Kanban',
+    noFilterMatch: 'No workspaces match current filter.',
+    sessionBadge: (n) => `${n} session`,
+    dirtyBadge: (n) => `${n} dirty`,
+    taskBadge: (n) => `${n} task${n > 1 ? 's' : ''}`,
+    tagNote: 'note',
+    tagAuto: 'auto',
+    focusBtn: 'Focus',
+    focusBtnTitle: 'Attach workspace scope to your next message',
+    noteBtn: 'Note',
+    closeBtn: 'Close',
+    notePlaceholder: '1-line workspace note saved to .workspace-map.json',
+    saveBtn: 'Save',
+    touchedSection: 'Touched This Session',
+    dirtySection: 'Git Uncommitted',
+    cleanHint: 'Clean working tree, no changes recorded in this session.',
+    kanbanEmptyBanner: 'Tasks auto-sync from agent steps (update_steps / workspace_radar_sync_plan), or add one below.',
+    laneDoing: 'Doing',
+    laneNext: 'Next',
+    laneDone: 'Done',
+    laneEmpty: 'No items',
+    moveStart: 'Start',
+    moveDone: 'Done',
+    moveNext: 'Next',
+    moveReopen: 'Reopen',
+    removeTaskTitle: 'Remove task',
+    taskPlaceholder: 'Add task or next step...',
+    anyWorkspace: 'Any workspace',
+    statusNext: 'Next',
+    statusDoing: 'Doing',
+    statusDone: 'Done',
+    addBtn: 'Add',
+    errServer: 'Failed to communicate with Workspace Radar server.',
+    errConnect: 'Workspace Radar failed to connect to host.',
+  },
+};
+
 const ICONS = {
   grid: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>',
   pulse: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>',
@@ -30,6 +149,7 @@ const ICONS = {
 };
 
 const state = {
+  lang: 'zh',
   snapshot: null,
   filter: 'all',
   query: '',
@@ -44,9 +164,11 @@ const app = new App({ name: 'Workspace Radar', version: '0.1.0' }, {});
 const el = {
   projectSelect: document.getElementById('project-select'),
   sessionSelect: document.getElementById('session-select'),
+  langToggle: document.getElementById('lang-toggle'),
   openPathBtn: document.getElementById('open-path-btn'),
   pathDrawer: document.getElementById('path-drawer'),
   drawerPathInput: document.getElementById('drawer-path-input'),
+  drawerOpenBtn: document.getElementById('drawer-open-btn'),
   refreshBtn: document.getElementById('refresh-btn'),
   projectPathBar: document.getElementById('project-path-bar'),
   projectPathText: document.getElementById('project-path-text'),
@@ -57,19 +179,36 @@ const el = {
   controlsBar: document.getElementById('controls-bar'),
   searchInput: document.getElementById('search-input'),
   emptyState: document.getElementById('empty-state'),
+  emptyTitle: document.getElementById('empty-title'),
+  emptyDesc: document.getElementById('empty-desc'),
   scanPathForm: document.getElementById('scan-path-form'),
   scanPathInput: document.getElementById('scan-path-input'),
+  emptyScanBtn: document.getElementById('empty-scan-btn'),
   workspacesSection: document.getElementById('workspaces-section'),
+  workspacesHeading: document.getElementById('workspaces-heading'),
   workspacesSummary: document.getElementById('workspaces-summary'),
   workspacesList: document.getElementById('workspaces-list'),
   tasksSection: document.getElementById('tasks-section'),
+  tasksHeading: document.getElementById('tasks-heading'),
   tasksSummary: document.getElementById('tasks-summary'),
   kanbanBoard: document.getElementById('kanban-board'),
   addTaskForm: document.getElementById('add-task-form'),
   taskTitleInput: document.getElementById('task-title-input'),
   taskWsSelect: document.getElementById('task-ws-select'),
   taskStatusSelect: document.getElementById('task-status-select'),
+  addTaskBtn: document.getElementById('add-task-btn'),
 };
+
+function t() {
+  return UI_TEXT[state.lang] || UI_TEXT.zh;
+}
+
+function pickLocalized(zhVal, enVal, fallback = '') {
+  if (state.lang === 'zh') {
+    return zhVal || fallback || enVal || '';
+  }
+  return enVal || fallback || zhVal || '';
+}
 
 function applyHostContext(ctx) {
   if (!ctx) return;
@@ -107,7 +246,7 @@ async function copyText(text, btnEl) {
     await navigator.clipboard.writeText(text);
     if (btnEl) {
       const prev = btnEl.textContent;
-      btnEl.textContent = 'Copied';
+      btnEl.textContent = t().copied;
       setTimeout(() => {
         btnEl.textContent = prev;
       }, 1200);
@@ -158,7 +297,7 @@ async function callAppTool(name, args) {
       setSnapshot(res.structuredContent);
     }
   } catch (err) {
-    showError(err?.message || 'Failed to communicate with Workspace Radar server.');
+    showError(err?.message || t().errServer);
   } finally {
     el.refreshBtn.classList.remove('spinning');
   }
@@ -166,6 +305,9 @@ async function callAppTool(name, args) {
 
 function setSnapshot(snapshot) {
   if (!snapshot) return;
+  if (snapshot.lang === 'zh' || snapshot.lang === 'en') {
+    state.lang = snapshot.lang;
+  }
   state.snapshot = snapshot;
   rebuildHueMap(snapshot.workspaces || []);
   if (state.expanded.size === 0 && Array.isArray(snapshot.workspaces)) {
@@ -175,6 +317,42 @@ function setSnapshot(snapshot) {
     }
   }
   render();
+}
+
+function applyStaticLabels() {
+  const txt = t();
+  for (const btn of el.langToggle.querySelectorAll('.lang-btn')) {
+    btn.classList.toggle('active', btn.dataset.lang === state.lang);
+  }
+  el.openPathBtn.title = txt.openPathTitle;
+  el.refreshBtn.title = txt.refreshTitle;
+  el.drawerPathInput.placeholder = txt.drawerPlaceholder;
+  el.drawerOpenBtn.textContent = txt.openBtn;
+  el.copyProjectPathBtn.textContent = txt.copy;
+  el.copyProjectPathBtn.title = txt.copyLocalPath;
+  el.searchInput.placeholder = txt.searchPlaceholder;
+
+  const filterLabels = { all: txt.tabAll, touched: txt.tabTouched, dirty: txt.tabDirty };
+  for (const btn of document.querySelectorAll('.tab')) {
+    const key = btn.dataset.filter;
+    if (filterLabels[key]) btn.textContent = filterLabels[key];
+  }
+
+  el.emptyTitle.textContent = txt.emptyTitle;
+  el.emptyDesc.textContent = txt.emptyDesc;
+  el.scanPathInput.placeholder = txt.emptyScanPlaceholder;
+  el.emptyScanBtn.textContent = txt.scanBtn;
+  el.workspacesHeading.textContent = txt.workspacesHeading;
+  el.tasksHeading.textContent = txt.tasksHeading;
+  el.taskTitleInput.placeholder = txt.taskPlaceholder;
+  el.addTaskBtn.textContent = txt.addBtn;
+
+  const statusOpts = el.taskStatusSelect.options;
+  if (statusOpts.length >= 3) {
+    statusOpts[0].textContent = txt.statusNext;
+    statusOpts[1].textContent = txt.statusDoing;
+    statusOpts[2].textContent = txt.statusDone;
+  }
 }
 
 function renderProjects(snapshot) {
@@ -192,7 +370,7 @@ function renderProjects(snapshot) {
   if (options.size === 0) {
     const opt = document.createElement('option');
     opt.value = '';
-    opt.textContent = 'No projects';
+    opt.textContent = t().noProjects;
     el.projectSelect.appendChild(opt);
     return;
   }
@@ -230,6 +408,7 @@ function renderSessions(snapshot) {
 
 function renderMetrics(snapshot) {
   const c = snapshot.counts || {};
+  const txt = t();
   const totalTasks = c.totalTasks ?? 0;
   const doneTasks = c.doneTasks ?? 0;
   const pct = totalTasks > 0 ? Math.round((doneTasks / totalTasks) * 100) : 0;
@@ -237,28 +416,28 @@ function renderMetrics(snapshot) {
   const cards = [
     {
       val: c.totalWorkspaces ?? 0,
-      lbl: 'Workspaces',
+      lbl: txt.kpiWorkspaces,
       icon: ICONS.grid,
       tone: 'tone-indigo',
       cardClass: 'tone-indigo',
     },
     {
       val: c.touchedWorkspaces ?? 0,
-      lbl: 'Session Touched',
+      lbl: txt.kpiTouched,
       icon: ICONS.pulse,
       tone: 'tone-sky',
       cardClass: `tone-sky${(c.touchedWorkspaces ?? 0) > 0 ? ' active-accent' : ''}`,
     },
     {
       val: c.dirtyWorkspaces ?? 0,
-      lbl: 'Git Dirty',
+      lbl: txt.kpiDirty,
       icon: ICONS.branch,
       tone: 'tone-amber',
       cardClass: `tone-amber${(c.dirtyWorkspaces ?? 0) > 0 ? ' active-warn' : ''}`,
     },
     {
       val: `${doneTasks}/${totalTasks}`,
-      lbl: 'Tasks Done',
+      lbl: txt.kpiDone,
       icon: ICONS.check,
       tone: 'tone-emerald',
       cardClass: 'tone-emerald',
@@ -295,6 +474,8 @@ function filterWorkspaces(workspaces) {
       ws.name.toLowerCase().includes(q) ||
       ws.relPath.toLowerCase().includes(q) ||
       (ws.displayPath || '').toLowerCase().includes(q) ||
+      (ws.descriptionZh || '').toLowerCase().includes(q) ||
+      (ws.descriptionEn || '').toLowerCase().includes(q) ||
       (ws.description || '').toLowerCase().includes(q);
     if (inHeader) return true;
     const inSessionFiles = (ws.sessionFiles || []).some((f) => f.relPath.toLowerCase().includes(q));
@@ -332,12 +513,13 @@ function createFileRows(files, badgeClass, labelFn, wsSectionTitle) {
 }
 
 function renderWorkspaces(snapshot) {
+  const txt = t();
   const filtered = filterWorkspaces(snapshot.workspaces || []);
   el.workspacesSummary.textContent = String(filtered.length);
   el.workspacesList.innerHTML = '';
 
   if (filtered.length === 0) {
-    el.workspacesList.innerHTML = `<div class="ws-card"><div class="ws-header"><span class="ws-desc">No workspaces match current filter.</span></div></div>`;
+    el.workspacesList.innerHTML = `<div class="ws-card"><div class="ws-header"><span class="ws-desc">${escapeHtml(txt.noFilterMatch)}</span></div></div>`;
     return;
   }
 
@@ -375,23 +557,24 @@ function renderWorkspaces(snapshot) {
       ? `<span class="badge badge-branch">${ICONS.branch}${escapeHtml(ws.git.branch)}</span>`
       : '';
     const touchedBadge = ws.touchedInSession
-      ? `<span class="badge badge-accent">${ws.sessionFileCount} session</span>`
+      ? `<span class="badge badge-accent">${escapeHtml(txt.sessionBadge(ws.sessionFileCount))}</span>`
       : '';
     const dirtyBadge =
       ws.git?.dirtyCount > 0
-        ? `<span class="badge badge-warn">${ws.git.dirtyCount} dirty</span>`
+        ? `<span class="badge badge-warn">${escapeHtml(txt.dirtyBadge(ws.git.dirtyCount))}</span>`
         : '';
     const taskCountBadge =
       ws.linkedTasks?.length > 0
-        ? `<span class="badge badge-ok">${ws.linkedTasks.length} task${ws.linkedTasks.length > 1 ? 's' : ''}</span>`
+        ? `<span class="badge badge-ok">${escapeHtml(txt.taskBadge(ws.linkedTasks.length))}</span>`
         : '';
 
     const pathText = ws.displayPath || ws.absPath || ws.relPath;
+    const descText = pickLocalized(ws.descriptionZh, ws.descriptionEn, ws.description);
     const descTag =
       ws.descriptionSource === 'config'
-        ? 'note'
+        ? txt.tagNote
         : ws.descriptionSource === 'auto'
-          ? 'auto'
+          ? txt.tagAuto
           : '';
 
     info.innerHTML = `
@@ -403,8 +586,8 @@ function renderWorkspaces(snapshot) {
         <code class="ws-local-path" title="${escapeHtml(ws.absPath || pathText)}">${escapeHtml(pathText)}</code>
       </div>
       ${
-        ws.description
-          ? `<div class="ws-desc-row">${descTag ? `<span class="ws-desc-tag">${descTag}</span>` : ''}<span class="ws-desc">${escapeHtml(ws.description)}</span></div>`
+        descText
+          ? `<div class="ws-desc-row">${descTag ? `<span class="ws-desc-tag">${escapeHtml(descTag)}</span>` : ''}<span class="ws-desc">${escapeHtml(descText)}</span></div>`
           : ''
       }
     `;
@@ -414,8 +597,8 @@ function renderWorkspaces(snapshot) {
       const copyBtn = document.createElement('button');
       copyBtn.type = 'button';
       copyBtn.className = 'ws-copy-btn';
-      copyBtn.textContent = 'Copy';
-      copyBtn.title = `Copy ${ws.absPath}`;
+      copyBtn.textContent = txt.copy;
+      copyBtn.title = `${txt.copyLocalPath}: ${ws.absPath}`;
       copyBtn.addEventListener('click', () => copyText(ws.absPath, copyBtn));
       pathRow.appendChild(copyBtn);
     }
@@ -430,8 +613,8 @@ function renderWorkspaces(snapshot) {
     if (state.canUpdateContext) {
       const attachBtn = document.createElement('button');
       attachBtn.className = 'ghost-btn';
-      attachBtn.textContent = 'Focus';
-      attachBtn.title = 'Attach workspace scope to your next message';
+      attachBtn.textContent = txt.focusBtn;
+      attachBtn.title = txt.focusBtnTitle;
       attachBtn.addEventListener('click', async () => {
         await app.updateModelContext({
           content: [{ type: 'text', text: `Workspace focus: ${ws.name} (${ws.absPath})` }],
@@ -442,7 +625,7 @@ function renderWorkspaces(snapshot) {
 
     const editBtn = document.createElement('button');
     editBtn.className = 'ghost-btn';
-    editBtn.textContent = state.editingWs === ws.id ? 'Close' : 'Note';
+    editBtn.textContent = state.editingWs === ws.id ? txt.closeBtn : txt.noteBtn;
     editBtn.addEventListener('click', () => {
       state.editingWs = state.editingWs === ws.id ? null : ws.id;
       if (!state.expanded.has(ws.id)) state.expanded.add(ws.id);
@@ -463,12 +646,12 @@ function renderWorkspaces(snapshot) {
         form.className = 'ws-edit-row';
         const input = document.createElement('input');
         input.className = 'ws-edit-input';
-        input.placeholder = '1-line workspace note saved to .workspace-map.json';
-        input.value = ws.description || '';
+        input.placeholder = txt.notePlaceholder;
+        input.value = descText;
         const saveBtn = document.createElement('button');
         saveBtn.type = 'submit';
         saveBtn.className = 'primary-btn';
-        saveBtn.textContent = 'Save';
+        saveBtn.textContent = txt.saveBtn;
         form.appendChild(input);
         form.appendChild(saveBtn);
         form.addEventListener('submit', async (e) => {
@@ -479,6 +662,7 @@ function renderWorkspaces(snapshot) {
             sessionId: snapshot.session?.sessionId,
             workspaceId: ws.id,
             description: input.value,
+            lang: state.lang,
           });
         });
         body.appendChild(form);
@@ -490,7 +674,7 @@ function renderWorkspaces(snapshot) {
             ws.sessionFiles,
             'badge-accent',
             (f) => f.action || 'edit',
-            'Touched This Session',
+            txt.touchedSection,
           ),
         );
       }
@@ -503,7 +687,7 @@ function renderWorkspaces(snapshot) {
             extraDirty.slice(0, 12),
             'badge-warn',
             (f) => f.status,
-            'Git Uncommitted',
+            txt.dirtySection,
           ),
         );
       }
@@ -511,7 +695,7 @@ function renderWorkspaces(snapshot) {
       if ((ws.sessionFiles?.length || 0) === 0 && extraDirty.length === 0 && state.editingWs !== ws.id) {
         const hint = document.createElement('div');
         hint.className = 'ws-desc';
-        hint.textContent = 'Clean working tree, no changes recorded in this session.';
+        hint.textContent = txt.cleanHint;
         body.appendChild(hint);
       }
 
@@ -540,11 +724,12 @@ function makeMoveButton(label, nextStatus, task, snapshot) {
 }
 
 function renderKanban(snapshot) {
+  const txt = t();
   const tasks = snapshot.session?.tasks || [];
   el.tasksSummary.textContent = `${snapshot.counts?.doneTasks ?? 0}/${snapshot.counts?.totalTasks ?? 0}`;
   el.kanbanBoard.innerHTML = '';
 
-  el.taskWsSelect.innerHTML = '<option value="">Any workspace</option>';
+  el.taskWsSelect.innerHTML = `<option value="">${escapeHtml(txt.anyWorkspace)}</option>`;
   for (const ws of snapshot.workspaces || []) {
     const opt = document.createElement('option');
     opt.value = ws.id;
@@ -555,27 +740,26 @@ function renderKanban(snapshot) {
   if (tasks.length === 0) {
     const empty = document.createElement('div');
     empty.className = 'kanban-empty-banner';
-    empty.textContent =
-      'Tasks auto-sync from agent steps (update_steps / workspace_radar_sync_plan), or add one below.';
+    empty.textContent = txt.kanbanEmptyBanner;
     el.kanbanBoard.appendChild(empty);
     return;
   }
 
   const lanes = [
-    { key: 'in_progress', title: 'Doing', laneClass: 'lane-doing' },
-    { key: 'todo', title: 'Next', laneClass: 'lane-next' },
-    { key: 'done', title: 'Done', laneClass: 'lane-done' },
+    { key: 'in_progress', title: txt.laneDoing, laneClass: 'lane-doing' },
+    { key: 'todo', title: txt.laneNext, laneClass: 'lane-next' },
+    { key: 'done', title: txt.laneDone, laneClass: 'lane-done' },
   ];
 
   for (const lane of lanes) {
-    const laneTasks = tasks.filter((t) => t.status === lane.key);
+    const laneTasks = tasks.filter((tItem) => tItem.status === lane.key);
     const col = document.createElement('div');
     col.className = `kanban-col ${lane.laneClass}`;
 
     const head = document.createElement('div');
     head.className = 'kanban-col-head';
     head.innerHTML = `
-      <span class="kanban-col-title"><span class="lane-dot"></span>${lane.title}</span>
+      <span class="kanban-col-title"><span class="lane-dot"></span>${escapeHtml(lane.title)}</span>
       <span class="lane-count">${laneTasks.length}</span>
     `;
     col.appendChild(head);
@@ -586,7 +770,7 @@ function renderKanban(snapshot) {
     if (laneTasks.length === 0) {
       const emptyLane = document.createElement('div');
       emptyLane.className = 'kanban-empty';
-      emptyLane.textContent = 'No items';
+      emptyLane.textContent = txt.laneEmpty;
       cardsWrap.appendChild(emptyLane);
     } else {
       for (const task of laneTasks) {
@@ -597,13 +781,13 @@ function renderKanban(snapshot) {
         top.className = 'kanban-card-top';
         const title = document.createElement('span');
         title.className = `kanban-card-title${task.status === 'done' ? ' done' : ''}`;
-        title.textContent = task.title;
+        title.textContent = pickLocalized(task.titleZh, task.titleEn, task.title);
 
         const delBtn = document.createElement('button');
         delBtn.type = 'button';
         delBtn.className = 'kanban-card-del';
         delBtn.textContent = '×';
-        delBtn.title = 'Remove task';
+        delBtn.title = txt.removeTaskTitle;
         delBtn.addEventListener('click', () =>
           callAppTool('workspace_radar_ui_task', {
             projectRoot: snapshot.projectRoot,
@@ -633,13 +817,13 @@ function renderKanban(snapshot) {
         const moves = document.createElement('div');
         moves.className = 'kanban-move-btns';
         if (lane.key === 'todo') {
-          moves.appendChild(makeMoveButton('Start', 'in_progress', task, snapshot));
-          moves.appendChild(makeMoveButton('Done', 'done', task, snapshot));
+          moves.appendChild(makeMoveButton(txt.moveStart, 'in_progress', task, snapshot));
+          moves.appendChild(makeMoveButton(txt.moveDone, 'done', task, snapshot));
         } else if (lane.key === 'in_progress') {
-          moves.appendChild(makeMoveButton('Next', 'todo', task, snapshot));
-          moves.appendChild(makeMoveButton('Done', 'done', task, snapshot));
+          moves.appendChild(makeMoveButton(txt.moveNext, 'todo', task, snapshot));
+          moves.appendChild(makeMoveButton(txt.moveDone, 'done', task, snapshot));
         } else {
-          moves.appendChild(makeMoveButton('Reopen', 'todo', task, snapshot));
+          moves.appendChild(makeMoveButton(txt.moveReopen, 'todo', task, snapshot));
         }
 
         foot.appendChild(tags);
@@ -655,6 +839,7 @@ function renderKanban(snapshot) {
 }
 
 function render() {
+  applyStaticLabels();
   const snapshot = state.snapshot;
   if (!snapshot) return;
 
@@ -662,8 +847,9 @@ function render() {
   renderSessions(snapshot);
   renderMetrics(snapshot);
 
-  if (snapshot.session?.summary) {
-    el.focusBanner.innerHTML = `<span class="focus-tag">Focus</span><span>${escapeHtml(snapshot.session.summary)}</span>`;
+  const focusText = pickLocalized(snapshot.session?.summaryZh, snapshot.session?.summaryEn, snapshot.session?.summary);
+  if (focusText) {
+    el.focusBanner.innerHTML = `<span class="focus-tag">${escapeHtml(t().focusTag)}</span><span>${escapeHtml(focusText)}</span>`;
     el.focusBanner.classList.remove('hidden');
   } else {
     el.focusBanner.classList.add('hidden');
@@ -690,6 +876,20 @@ function render() {
 
   renderWorkspaces(snapshot);
   renderKanban(snapshot);
+}
+
+for (const btn of el.langToggle.querySelectorAll('.lang-btn')) {
+  btn.addEventListener('click', () => {
+    const nextLang = btn.dataset.lang === 'en' ? 'en' : 'zh';
+    if (nextLang === state.lang) return;
+    state.lang = nextLang;
+    render();
+    callAppTool('workspace_radar_ui_prefs', {
+      lang: nextLang,
+      projectRoot: state.snapshot?.projectRoot || undefined,
+      sessionId: state.snapshot?.session?.sessionId || undefined,
+    });
+  });
 }
 
 for (const btn of document.querySelectorAll('.tab')) {
@@ -786,6 +986,7 @@ app.ontoolresult = (result) => {
 app.onhostcontextchanged = applyHostContext;
 
 async function boot() {
+  applyStaticLabels();
   await app.connect();
   applyHostContext(app.getHostContext());
   const caps = app.getHostCapabilities();
@@ -798,5 +999,5 @@ async function boot() {
 }
 
 boot().catch((err) => {
-  showError(err?.message || 'Workspace Radar failed to connect to host.');
+  showError(err?.message || t().errConnect);
 });

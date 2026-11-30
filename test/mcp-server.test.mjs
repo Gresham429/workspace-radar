@@ -122,6 +122,13 @@ test('MCP server exposes UI resource, tools, and workspace/task operations over 
       arguments: { projectRoot, sessionId: 'sess-mcp', op: 'toggle', id: taskId, status: 'done' },
     });
     assert.equal(toggleRes.structuredContent.counts.doneTasks, 1);
+
+    const prefsRes = await rpc.request('tools/call', {
+      name: 'workspace_radar_ui_prefs',
+      arguments: { projectRoot, sessionId: 'sess-mcp', lang: 'en' },
+    });
+    assert.equal(prefsRes.structuredContent.lang, 'en');
+    assert.match(prefsRes.structuredContent.session.tasks[0].titleZh, /看板/);
   } finally {
     proc.kill();
     fs.rmSync(projectRoot, { recursive: true, force: true });
