@@ -1,0 +1,219 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="620" viewBox="0 0 960 620" fill="none">
+  <defs>
+    <style>
+      .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    </style>
+  </defs>
+
+  <!-- Outer Canvas -->
+  <rect width="960" height="620" rx="16" fill="#EEF2F8"/>
+  <rect x="16" y="16" width="928" height="588" rx="14" fill="#F5F7FB" stroke="#D5DCE8" stroke-width="1.5"/>
+
+  <!-- Top Bar -->
+  <g transform="translate(32, 30)">
+    <!-- Brand Icon -->
+    <rect x="0" y="2" width="28" height="28" rx="8" fill="#E0E7FF" stroke="#C7D2FE"/>
+    <rect x="6" y="8" width="6" height="6" rx="1.2" stroke="#4F46E5" stroke-width="1.8"/>
+    <rect x="16" y="8" width="6" height="6" rx="1.2" stroke="#4F46E5" stroke-width="1.8"/>
+    <rect x="6" y="18" width="6" height="6" rx="1.2" stroke="#4F46E5" stroke-width="1.8"/>
+    <circle cx="19" cy="21" r="2.8" stroke="#4F46E5" stroke-width="1.8"/>
+
+    <!-- Project / Session Selector -->
+    <rect x="38" y="2" width="266" height="28" rx="8" fill="#FFFFFF" stroke="#E3E8F0"/>
+    <text x="50" y="20" class="sans" font-size="12" font-weight="700" fill="#1B212C">demo-monorepo</text>
+    <text x="150" y="20" class="sans" font-size="12" fill="#94A3B8">▾</text>
+    <text x="166" y="20" class="sans" font-size="12" fill="#CBD5E1">/</text>
+    <text x="178" y="20" class="mono" font-size="11.5" font-weight="600" fill="#4F46E5">78f3f842 (4)</text>
+    <text x="284" y="20" class="sans" font-size="12" fill="#94A3B8">▾</text>
+
+    <!-- Right Actions: 中/EN Toggle, +, Refresh -->
+    <rect x="742" y="2" width="76" height="28" rx="7" fill="#FFFFFF" stroke="#E3E8F0"/>
+    <rect x="745" y="5" width="34" height="22" rx="5" fill="#E0E7FF"/>
+    <text x="762" y="20" text-anchor="middle" class="sans" font-size="11" font-weight="700" fill="#4F46E5">中</text>
+    <text x="798" y="20" text-anchor="middle" class="sans" font-size="11" font-weight="600" fill="#525E70">EN</text>
+
+    <rect x="826" y="2" width="28" height="28" rx="7" fill="#FFFFFF" stroke="#CDD5E2"/>
+    <path d="M840 10V22M834 16H846" stroke="#1B212C" stroke-width="2" stroke-linecap="round"/>
+
+    <rect x="862" y="2" width="28" height="28" rx="7" fill="#FFFFFF" stroke="#CDD5E2"/>
+    <path d="M881 12A6 6 0 1 0 882 18M881 10V13H878" stroke="#1B212C" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <!-- Local Path Bar -->
+  <g transform="translate(32, 70)">
+    <rect width="896" height="28" rx="8" fill="#FFFFFF" stroke="#E3E8F0"/>
+    <path d="M24 19a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 12 19v-8.5A1.5 1.5 0 0 1 13.5 9h3.2l1.4 1.8h4.4A1.5 1.5 0 0 1 24 12.3Z" stroke="#4F46E5" stroke-width="1.6" fill="none"/>
+    <text x="34" y="18" class="mono" font-size="11.5" fill="#525E70">~/Work/demo-monorepo</text>
+    <rect x="838" y="5" width="48" height="18" rx="5" fill="#F5F7FB" stroke="#E3E8F0"/>
+    <text x="862" y="17.5" text-anchor="middle" class="sans" font-size="10.5" font-weight="600" fill="#525E70">复制</text>
+  </g>
+
+  <!-- 4 KPI Cards -->
+  <g transform="translate(32, 108)">
+    <!-- Card 1: Workspaces (Indigo) -->
+    <rect x="0" y="0" width="215" height="58" rx="9" fill="#FFFFFF" stroke="#E3E8F0"/>
+    <path d="M0 4C0 1.8 1.8 0 4 0H211C213.2 0 215 1.8 215 4V4H0V4Z" fill="#4F46E5"/>
+    <rect x="12" y="15" width="28" height="28" rx="7" fill="#E0E7FF"/>
+    <rect x="19" y="22" width="5.5" height="5.5" stroke="#4F46E5" stroke-width="1.7"/>
+    <rect x="27.5" y="22" width="5.5" height="5.5" stroke="#4F46E5" stroke-width="1.7"/>
+    <rect x="19" y="30.5" width="5.5" height="5.5" stroke="#4F46E5" stroke-width="1.7"/>
+    <rect x="27.5" y="30.5" width="5.5" height="5.5" stroke="#4F46E5" stroke-width="1.7"/>
+    <text x="50" y="28" class="sans" font-size="16" font-weight="700" fill="#1B212C">4</text>
+    <text x="50" y="44" class="sans" font-size="11" fill="#525E70">工作区 / Workspaces</text>
+
+    <!-- Card 2: Session Touched (Sky) -->
+    <rect x="227" y="0" width="215" height="58" rx="9" fill="#F0F9FF" stroke="#7DD3FC"/>
+    <path d="M227 4C227 1.8 228.8 0 231 0H438C440.2 0 442 1.8 442 4V4H227V4Z" fill="#0284C7"/>
+    <rect x="239" y="15" width="28" height="28" rx="7" fill="#E0F2FE"/>
+    <path d="M245 29H249L251.5 23L254.5 35L257 29H261" stroke="#0284C7" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="277" y="28" class="sans" font-size="16" font-weight="700" fill="#0C4A6E">2</text>
+    <text x="277" y="44" class="sans" font-size="11" fill="#0369A1">本会话改动 / Session Touched</text>
+
+    <!-- Card 3: Git Dirty (Amber) -->
+    <rect x="454" y="0" width="215" height="58" rx="9" fill="#FFFBEB" stroke="#FCD34D"/>
+    <path d="M454 4C454 1.8 455.8 0 458 0H665C667.2 0 669 1.8 669 4V4H454V4Z" fill="#D97706"/>
+    <rect x="466" y="15" width="28" height="28" rx="7" fill="#FEF3C7"/>
+    <circle cx="480" cy="29" r="5" stroke="#D97706" stroke-width="1.8"/>
+    <circle cx="480" cy="29" r="2" fill="#D97706"/>
+    <text x="504" y="28" class="sans" font-size="16" font-weight="700" fill="#78350F">1</text>
+    <text x="504" y="44" class="sans" font-size="11" fill="#92400E">Git 未提交 / Git Dirty</text>
+
+    <!-- Card 4: Tasks Done (Emerald) -->
+    <rect x="681" y="0" width="215" height="58" rx="9" fill="#FFFFFF" stroke="#E3E8F0"/>
+    <path d="M681 4C681 1.8 682.8 0 685 0H892C894.2 0 896 1.8 896 4V4H681V4Z" fill="#059669"/>
+    <rect x="693" y="15" width="28" height="28" rx="7" fill="#D1FAE5"/>
+    <path d="M701 29L705 33L713 25" stroke="#059669" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="731" y="28" class="sans" font-size="16" font-weight="700" fill="#1B212C">3/5</text>
+    <text x="731" y="42" class="sans" font-size="11" fill="#525E70">已完成任务 / Tasks Done</text>
+    <rect x="731" y="48" width="148" height="4" rx="2" fill="#E8EDF5"/>
+    <rect x="731" y="48" width="89" height="4" rx="2" fill="#059669"/>
+  </g>
+
+  <!-- Focus Banner -->
+  <g transform="translate(32, 176)">
+    <rect width="896" height="30" rx="8" fill="#E0F2FE" stroke="#BAE6FD"/>
+    <rect width="4" height="30" rx="2" fill="#0284C7"/>
+    <rect x="14" y="6" width="56" height="18" rx="9" fill="#FFFFFF"/>
+    <text x="42" y="18.5" text-anchor="middle" class="sans" font-size="10" font-weight="700" fill="#0284C7">当前焦点</text>
+    <text x="80" y="19" class="sans" font-size="12" fill="#0F172A">完善 API 鉴权中间件并同步更新文档图表与指标表</text>
+  </g>
+
+  <!-- Workspaces Section Header -->
+  <g transform="translate(32, 218)">
+    <text x="0" y="11" class="sans" font-size="11" font-weight="700" letter-spacing="0.6" fill="#525E70">工作区总览 / WORKSPACES</text>
+    <rect x="872" y="0" width="24" height="16" rx="8" fill="#E8EDF5"/>
+    <text x="884" y="12" text-anchor="middle" class="sans" font-size="10.5" font-weight="600" fill="#525E70">4</text>
+  </g>
+
+  <!-- Workspace Cards -->
+  <g transform="translate(32, 240)">
+    <!-- Workspace 1: packages/api (Session Touched, Sky) -->
+    <rect x="0" y="0" width="896" height="72" rx="9" fill="#F4FAFF" stroke="#BAE6FD"/>
+    <rect x="0" y="0" width="4" height="72" rx="2" fill="#0284C7"/>
+    <rect x="24" y="12" width="24" height="24" rx="6" fill="#E0F2FE"/>
+    <path d="M36 17L42 20.5V27.5L36 31L30 27.5V20.5L36 17Z" stroke="#0284C7" stroke-width="1.6" fill="none"/>
+    <text x="58" y="25" class="sans" font-size="13" font-weight="700" fill="#1B212C">packages/api</text>
+    <rect x="150" y="12" width="60" height="17" rx="8.5" fill="#E0F2FE"/>
+    <text x="180" y="24" text-anchor="middle" class="sans" font-size="10.5" font-weight="600" fill="#0284C7">2 处改动</text>
+    <rect x="216" y="12" width="52" height="17" rx="8.5" fill="#FEF3C7"/>
+    <text x="242" y="24" text-anchor="middle" class="sans" font-size="10.5" font-weight="600" fill="#D97706">1 未提交</text>
+    <rect x="274" y="12" width="48" height="17" rx="8.5" fill="#EDE9FE"/>
+    <text x="298" y="24" text-anchor="middle" class="sans" font-size="10.5" font-weight="600" fill="#7C3AED">main</text>
+    <text x="58" y="42" class="mono" font-size="11" fill="#7B8696">~/Work/demo-monorepo/packages/api</text>
+    <rect x="58" y="49" width="30" height="15" rx="4" fill="#FFFFFF" stroke="#E3E8F0"/>
+    <text x="73" y="60" text-anchor="middle" class="sans" font-size="9.5" font-weight="600" fill="#7B8696">备注</text>
+    <text x="94" y="60.5" class="sans" font-size="11.5" fill="#525E70">后端 API 服务 · HTTP 网关与 JWT 会话鉴权</text>
+    <rect x="786" y="12" width="46" height="24" rx="6" fill="#FFFFFF" stroke="#CDD5E2"/>
+    <text x="809" y="28" text-anchor="middle" class="sans" font-size="11" fill="#1B212C">聚焦</text>
+    <rect x="838" y="12" width="46" height="24" rx="6" fill="#FFFFFF" stroke="#CDD5E2"/>
+    <text x="861" y="28" text-anchor="middle" class="sans" font-size="11" fill="#1B212C">备注</text>
+
+    <!-- Workspace 2: figures (Teal) -->
+    <rect x="0" y="80" width="896" height="62" rx="9" fill="#FFFFFF" stroke="#E3E8F0"/>
+    <rect x="0" y="80" width="4" height="62" rx="2" fill="#0D9488"/>
+    <rect x="24" y="91" width="24" height="24" rx="6" fill="#CCFBF1"/>
+    <path d="M41 107a1.5 1.5 0 0 1-1.5 1.5h-7a1.5 1.5 0 0 1-1.5-1.5v-7a1.5 1.5 0 0 1 1.5-1.5h2.4l1.1 1.4h3.5a1.5 1.5 0 0 1 1.5 1.5Z" stroke="#0D9488" stroke-width="1.6" fill="none"/>
+    <text x="58" y="104" class="sans" font-size="13" font-weight="700" fill="#1B212C">figures</text>
+    <rect x="112" y="91" width="48" height="17" rx="8.5" fill="#EDE9FE"/>
+    <text x="136" y="103" text-anchor="middle" class="sans" font-size="10.5" font-weight="600" fill="#7C3AED">main</text>
+    <text x="58" y="120" class="mono" font-size="11" fill="#7B8696">~/Work/demo-monorepo/figures</text>
+    <rect x="58" y="124" width="30" height="14" rx="4" fill="#F5F7FB" stroke="#E3E8F0"/>
+    <text x="73" y="134.5" text-anchor="middle" class="sans" font-size="9.5" font-weight="600" fill="#7B8696">自动</text>
+    <text x="94" y="135" class="sans" font-size="11.5" fill="#525E70">图表与可视化 · 12 个文件，3 个子目录（a800-qps.tex, architecture.tex, build.pdf）</text>
+    <rect x="786" y="91" width="46" height="24" rx="6" fill="#FFFFFF" stroke="#CDD5E2"/>
+    <text x="809" y="107" text-anchor="middle" class="sans" font-size="11" fill="#1B212C">聚焦</text>
+    <rect x="838" y="91" width="46" height="24" rx="6" fill="#FFFFFF" stroke="#CDD5E2"/>
+    <text x="861" y="107" text-anchor="middle" class="sans" font-size="11" fill="#1B212C">备注</text>
+  </g>
+
+  <!-- Kanban Section Header -->
+  <g transform="translate(32, 396)">
+    <text x="0" y="11" class="sans" font-size="11" font-weight="700" letter-spacing="0.6" fill="#525E70">进度看板 / PROGRESS KANBAN</text>
+    <rect x="862" y="0" width="34" height="16" rx="8" fill="#D1FAE5"/>
+    <text x="879" y="12" text-anchor="middle" class="sans" font-size="10.5" font-weight="700" fill="#059669">3/5</text>
+  </g>
+
+  <!-- 3-Column Color-Coded Kanban -->
+  <g transform="translate(32, 420)">
+    <!-- Lane 1: Doing (Sky) -->
+    <rect x="0" y="0" width="292" height="168" rx="9" fill="#F3F9FE" stroke="#BAE6FD"/>
+    <path d="M0 4C0 1.8 1.8 0 4 0H288C290.2 0 292 1.8 292 4V4H0V4Z" fill="#0284C7"/>
+    <circle cx="16" cy="20" r="3.5" fill="#0284C7"/>
+    <text x="26" y="24" class="sans" font-size="12" font-weight="700" fill="#0284C7">进行中 / Doing</text>
+    <rect x="256" y="11" width="24" height="16" rx="8" fill="#E0F2FE"/>
+    <text x="268" y="23" text-anchor="middle" class="sans" font-size="10.5" font-weight="700" fill="#0284C7">1</text>
+
+    <rect x="10" y="38" width="272" height="62" rx="7" fill="#FFFFFF" stroke="#E3E8F0"/>
+    <rect x="10" y="38" width="3.5" height="62" rx="1.5" fill="#0284C7"/>
+    <text x="22" y="57" class="sans" font-size="12" font-weight="600" fill="#1B212C">排查 token 校验边界条件并补单测</text>
+    <rect x="22" y="70" width="84" height="18" rx="9" fill="#E0F2FE"/>
+    <text x="64" y="83" text-anchor="middle" class="sans" font-size="10" font-weight="700" fill="#0284C7">packages/api</text>
+    <rect x="196" y="70" width="38" height="18" rx="5" fill="#F5F7FB" stroke="#E3E8F0"/>
+    <text x="215" y="83" text-anchor="middle" class="sans" font-size="10" fill="#525E70">待办</text>
+    <rect x="238" y="70" width="38" height="18" rx="5" fill="#F5F7FB" stroke="#E3E8F0"/>
+    <text x="257" y="83" text-anchor="middle" class="sans" font-size="10" fill="#525E70">完成</text>
+
+    <!-- Lane 2: Next (Indigo) -->
+    <rect x="302" y="0" width="292" height="168" rx="9" fill="#F5F5FF" stroke="#C7D2FE"/>
+    <path d="M302 4C302 1.8 303.8 0 306 0H590C592.2 0 594 1.8 594 4V4H302V4Z" fill="#4F46E5"/>
+    <circle cx="318" cy="20" r="3.5" fill="#4F46E5"/>
+    <text x="328" y="24" class="sans" font-size="12" font-weight="700" fill="#4F46E5">下一步 / Next</text>
+    <rect x="558" y="11" width="24" height="16" rx="8" fill="#E0E7FF"/>
+    <text x="570" y="23" text-anchor="middle" class="sans" font-size="10.5" font-weight="700" fill="#4F46E5">1</text>
+
+    <rect x="312" y="38" width="272" height="62" rx="7" fill="#FFFFFF" stroke="#E3E8F0"/>
+    <rect x="312" y="38" width="3.5" height="62" rx="1.5" fill="#4F46E5"/>
+    <text x="324" y="57" class="sans" font-size="12" font-weight="600" fill="#1B212C">重新导出吞吐对比图表 PDF</text>
+    <rect x="324" y="70" width="54" height="18" rx="9" fill="#CCFBF1"/>
+    <text x="351" y="83" text-anchor="middle" class="sans" font-size="10" font-weight="700" fill="#0D9488">figures</text>
+    <rect x="498" y="70" width="38" height="18" rx="5" fill="#F5F7FB" stroke="#E3E8F0"/>
+    <text x="517" y="83" text-anchor="middle" class="sans" font-size="10" fill="#525E70">开始</text>
+    <rect x="540" y="70" width="38" height="18" rx="5" fill="#F5F7FB" stroke="#E3E8F0"/>
+    <text x="559" y="83" text-anchor="middle" class="sans" font-size="10" fill="#525E70">完成</text>
+
+    <!-- Lane 3: Done (Emerald) -->
+    <rect x="604" y="0" width="292" height="168" rx="9" fill="#F2FBF7" stroke="#A7F3D0"/>
+    <path d="M604 4C604 1.8 605.8 0 608 0H892C894.2 0 896 1.8 896 4V4H604V4Z" fill="#059669"/>
+    <circle cx="620" cy="20" r="3.5" fill="#059669"/>
+    <text x="630" y="24" class="sans" font-size="12" font-weight="700" fill="#059669">已完成 / Done</text>
+    <rect x="860" y="11" width="24" height="16" rx="8" fill="#D1FAE5"/>
+    <text x="872" y="23" text-anchor="middle" class="sans" font-size="10.5" font-weight="700" fill="#059669">3</text>
+
+    <rect x="614" y="38" width="272" height="54" rx="7" fill="#FFFFFF" stroke="#E3E8F0"/>
+    <rect x="614" y="38" width="3.5" height="54" rx="1.5" fill="#059669"/>
+    <text x="626" y="56" class="sans" font-size="11.5" fill="#7B8696" text-decoration="line-through">初始化鉴权路由与环境变量校验</text>
+    <rect x="626" y="66" width="84" height="17" rx="8.5" fill="#E0F2FE"/>
+    <text x="668" y="78" text-anchor="middle" class="sans" font-size="9.5" font-weight="700" fill="#0284C7">packages/api</text>
+    <rect x="838" y="66" width="40" height="17" rx="5" fill="#F5F7FB" stroke="#E3E8F0"/>
+    <text x="858" y="78" text-anchor="middle" class="sans" font-size="10" fill="#525E70">重开</text>
+
+    <rect x="614" y="100" width="272" height="54" rx="7" fill="#FFFFFF" stroke="#E3E8F0"/>
+    <rect x="614" y="100" width="3.5" height="54" rx="1.5" fill="#059669"/>
+    <text x="626" y="118" class="sans" font-size="11.5" fill="#7B8696" text-decoration="line-through">修复部署脚本预检与并发测试</text>
+    <rect x="626" y="128" width="84" height="17" rx="8.5" fill="#E0F2FE"/>
+    <text x="668" y="140" text-anchor="middle" class="sans" font-size="9.5" font-weight="700" fill="#0284C7">packages/api</text>
+    <rect x="838" y="128" width="40" height="17" rx="5" fill="#F5F7FB" stroke="#E3E8F0"/>
+    <text x="858" y="140" text-anchor="middle" class="sans" font-size="10" fill="#525E70">重开</text>
+  </g>
+</svg>
