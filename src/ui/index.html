@@ -12,12 +12,18 @@
         <div class="topbar-left">
           <div class="brand-dot" aria-hidden="true"></div>
           <select id="project-select" class="project-select" aria-label="Project"></select>
-          <span id="session-badge" class="badge badge-muted">session</span>
+          <select id="session-select" class="session-select" aria-label="Session"></select>
         </div>
         <div class="topbar-actions">
+          <button id="open-path-btn" class="icon-btn" title="Open another project folder">+</button>
           <button id="refresh-btn" class="icon-btn" title="Refresh workspaces">↻</button>
         </div>
       </header>
+
+      <form id="path-drawer" class="path-drawer hidden">
+        <input id="drawer-path-input" type="text" placeholder="/path/to/another/project" required />
+        <button type="submit" class="primary-btn">Open</button>
+      </form>
 
       <div id="error-banner" class="error-banner hidden"></div>
 

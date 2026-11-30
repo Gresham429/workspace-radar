@@ -68,16 +68,50 @@ body {
   flex-shrink: 0;
 }
 
-.project-select {
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.project-select,
+.session-select {
   min-width: 0;
-  max-width: 260px;
   padding: 4px 8px;
   border: 1px solid var(--border-1);
   border-radius: 6px;
   background: var(--bg-2);
   color: var(--fg-1);
-  font-size: 12.5px;
+  font-size: 12px;
+}
+
+.project-select {
+  max-width: 240px;
   font-weight: 600;
+}
+
+.session-select {
+  max-width: 150px;
+  color: var(--fg-2);
+}
+
+.path-drawer {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.path-drawer input {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--border-1);
+  border-radius: 6px;
+  background: var(--bg-1);
+  color: var(--fg-1);
+  font-family: inherit;
+  font-size: 12px;
+  padding: 5px 8px;
 }
 
 .icon-btn,

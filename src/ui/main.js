@@ -20,7 +20,10 @@ const app = new App({ name: 'Workspace Radar', version: '0.1.0' }, {});
 
 const el = {
   projectSelect: document.getElementById('project-select'),
-  sessionBadge: document.getElementById('session-badge'),
+  sessionSelect: document.getElementById('session-select'),
+  openPathBtn: document.getElementById('open-path-btn'),
+  pathDrawer: document.getElementById('path-drawer'),
+  drawerPathInput: document.getElementById('drawer-path-input'),
   refreshBtn: document.getElementById('refresh-btn'),
   errorBanner: document.getElementById('error-banner'),
   metricsBar: document.getElementById('metrics-bar'),
@@ -135,6 +138,29 @@ function renderProjects(snapshot) {
     opt.textContent = name;
     if (root === snapshot.projectRoot) opt.selected = true;
     el.projectSelect.appendChild(opt);
+  }
+}
+
+function renderSessions(snapshot) {
+  const list = Array.isArray(snapshot.sessions) ? snapshot.sessions : [];
+  const activeId = snapshot.session?.sessionId || 'default';
+  const map = new Map();
+  for (const s of list) {
+    if (s?.sessionId) map.set(s.sessionId, s);
+  }
+  if (!map.has(activeId)) {
+    map.set(activeId, { sessionId: activeId, touchedFileCount: snapshot.session?.touchedFileCount || 0 });
+  }
+
+  el.sessionSelect.innerHTML = '';
+  for (const [sid, info] of map.entries()) {
+    const opt = document.createElement('option');
+    opt.value = sid;
+    const shortId = sid.length > 10 ? `${sid.slice(0, 8)}` : sid;
+    const count = info.touchedFileCount || 0;
+    opt.textContent = count > 0 ? `${shortId} (${count})` : shortId;
+    if (sid === activeId) opt.selected = true;
+    el.sessionSelect.appendChild(opt);
   }
 }
 
@@ -407,10 +433,8 @@ function render() {
   if (!snapshot) return;
 
   renderProjects(snapshot);
+  renderSessions(snapshot);
   renderMetrics(snapshot);
-
-  const shortSid = (snapshot.session?.sessionId || 'default').slice(0, 8);
-  el.sessionBadge.textContent = `session:${shortSid}`;
 
   if (snapshot.session?.summary) {
     el.focusBanner.textContent = snapshot.session.summary;
@@ -463,6 +487,32 @@ el.projectSelect.addEventListener('change', (e) => {
   if (!e.target.value) return;
   state.expanded.clear();
   callAppTool('workspace_radar_ui_refresh', { projectRoot: e.target.value });
+});
+
+el.sessionSelect.addEventListener('change', (e) => {
+  if (!e.target.value || !state.snapshot?.projectRoot) return;
+  state.expanded.clear();
+  callAppTool('workspace_radar_ui_refresh', {
+    projectRoot: state.snapshot.projectRoot,
+    sessionId: e.target.value,
+  });
+});
+
+el.openPathBtn.addEventListener('click', () => {
+  el.pathDrawer.classList.toggle('hidden');
+  if (!el.pathDrawer.classList.contains('hidden')) {
+    el.drawerPathInput.focus();
+  }
+});
+
+el.pathDrawer.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const val = el.drawerPathInput.value.trim();
+  if (!val) return;
+  el.pathDrawer.classList.add('hidden');
+  el.drawerPathInput.value = '';
+  state.expanded.clear();
+  await callAppTool('workspace_radar_ui_refresh', { projectRoot: val });
 });
 
 el.scanPathForm.addEventListener('submit', async (e) => {

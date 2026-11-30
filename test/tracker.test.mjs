@@ -68,6 +68,8 @@ test('tracks session touched files, tasks, and workspace attribution', () => {
 
     const snapshot = getProjectSnapshot(root, 'sess-1', dataDir);
     assert.equal(snapshot.session.summary, 'Wire frontend login to backend API');
+    assert.ok(Array.isArray(snapshot.sessions));
+    assert.equal(snapshot.sessions[0].sessionId, 'sess-1');
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
     fs.rmSync(dataDir, { recursive: true, force: true });

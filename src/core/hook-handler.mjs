@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { recordSessionStart, recordTouchedFiles } from './tracker.mjs';
+import { isPluginInstallDir, recordSessionStart, recordTouchedFiles } from './tracker.mjs';
 
 const FILE_PATH_KEYS = [
   'Path',
@@ -32,7 +32,33 @@ const MUTATING_FILE_TOOLS = new Set([
 
 const SHELL_TOOLS = new Set(['run_command', 'bash', 'shell', 'exec_command']);
 
-function resolveProjectRoot(payload) {
+function findGitTopLevel(dirPath) {
+  try {
+    const out = execFileSync('git', ['rev-parse', '--show-toplevel'], {
+      cwd: dirPath,
+      encoding: 'utf8',
+      timeout: 1200,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    const top = out.trim();
+    return top && fs.existsSync(top) ? top : null;
+  } catch {
+    return null;
+  }
+}
+
+function findNearestExistingDir(filePath) {
+  let cur = path.dirname(path.resolve(filePath));
+  while (cur && cur !== path.dirname(cur)) {
+    if (fs.existsSync(cur) && fs.statSync(cur).isDirectory()) {
+      return cur;
+    }
+    cur = path.dirname(cur);
+  }
+  return null;
+}
+
+function resolveProjectRoot(payload, extractedFiles = []) {
   const candidates = [
     ...(Array.isArray(payload.workspacePaths) ? payload.workspacePaths : []),
     ...(Array.isArray(payload.workspace_paths) ? payload.workspace_paths : []),
@@ -41,10 +67,23 @@ function resolveProjectRoot(payload) {
 
   for (const candidate of candidates) {
     const resolved = path.resolve(candidate);
-    if (fs.existsSync(resolved)) {
+    if (fs.existsSync(resolved) && !isPluginInstallDir(resolved)) {
       return resolved;
     }
   }
+
+  for (const item of extractedFiles) {
+    const rawPath = typeof item === 'string' ? item : item?.path;
+    if (!rawPath || !path.isAbsolute(rawPath)) continue;
+    const existingDir = findNearestExistingDir(rawPath);
+    if (!existingDir || isPluginInstallDir(existingDir)) continue;
+    const gitTop = findGitTopLevel(existingDir);
+    if (gitTop && !isPluginInstallDir(gitTop)) {
+      return gitTop;
+    }
+    return existingDir;
+  }
+
   return null;
 }
 
@@ -57,14 +96,13 @@ export function normalizeHookPayload(raw = {}) {
   const sessionId = raw.conversationId || raw.session_id || raw.sessionId || 'default';
   const toolName = String(raw.toolCall?.name || raw.tool_name || '').trim();
   const toolArgs = raw.toolCall?.args || raw.tool_input || {};
-  const projectRoot = resolveProjectRoot(raw);
 
   return {
     eventName,
     sessionId: String(sessionId),
     toolName,
     toolArgs: typeof toolArgs === 'object' && toolArgs !== null ? toolArgs : {},
-    projectRoot,
+    rawPayload: raw,
   };
 }
 
@@ -135,23 +173,29 @@ function extractFilesFromToolArgs(toolName, toolArgs, projectRoot) {
  */
 export function handleHookEvent(rawPayload, dataDirInput) {
   const normalized = normalizeHookPayload(rawPayload);
-  if (!normalized.projectRoot) {
-    return { handled: false };
-  }
 
-  if (normalized.eventName === 'SessionStart') {
-    recordSessionStart(normalized.projectRoot, normalized.sessionId, dataDirInput);
-    return { handled: true, eventName: 'SessionStart' };
+  if (normalized.eventName === 'SessionStart' || normalized.eventName === 'PreInvocation') {
+    const projectRoot = resolveProjectRoot(normalized.rawPayload);
+    if (!projectRoot) {
+      return { handled: false };
+    }
+    recordSessionStart(projectRoot, normalized.sessionId, dataDirInput);
+    return { handled: true, eventName: normalized.eventName };
   }
 
   if (normalized.eventName === 'PostToolUse') {
+    const initialRoot = resolveProjectRoot(normalized.rawPayload);
     const files = extractFilesFromToolArgs(
       normalized.toolName,
       normalized.toolArgs,
-      normalized.projectRoot,
+      initialRoot,
     );
+    const projectRoot = initialRoot || resolveProjectRoot(normalized.rawPayload, files);
+    if (!projectRoot) {
+      return { handled: false };
+    }
     if (files.length > 0) {
-      recordTouchedFiles(normalized.projectRoot, normalized.sessionId, files, dataDirInput);
+      recordTouchedFiles(projectRoot, normalized.sessionId, files, dataDirInput);
     }
     return { handled: true, eventName: 'PostToolUse', fileCount: files.length };
   }

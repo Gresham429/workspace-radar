@@ -305,7 +305,7 @@ export function listRecentProjects(dataDirInput) {
   return Array.isArray(index.recentProjects) ? index.recentProjects : [];
 }
 
-function isPluginInstallDir(dirPath) {
+export function isPluginInstallDir(dirPath) {
   const resolved = path.resolve(dirPath);
   const pluginRoot = process.env.PLUGIN_ROOT ? path.resolve(process.env.PLUGIN_ROOT) : null;
   if (pluginRoot && (resolved === pluginRoot || resolved.startsWith(pluginRoot + path.sep))) {
@@ -397,6 +397,26 @@ export function getProjectSnapshot(projectRoot, sessionId, dataDirInput) {
   // Register this project in recent list if not already present
   touchProjectIndex(dataDir, resolvedRoot, effectiveSessionId);
 
+  const sessions = Object.values(state.sessions || {})
+    .map((s) => ({
+      sessionId: s.sessionId,
+      startedAt: s.startedAt || null,
+      updatedAt: s.updatedAt || null,
+      touchedFileCount: Object.keys(s.touchedFiles || {}).length,
+      taskCount: Array.isArray(s.tasks) ? s.tasks.length : 0,
+    }))
+    .sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
+
+  if (!sessions.some((s) => s.sessionId === effectiveSessionId)) {
+    sessions.unshift({
+      sessionId: effectiveSessionId,
+      startedAt: session.startedAt,
+      updatedAt: session.updatedAt,
+      touchedFileCount: Object.keys(session.touchedFiles || {}).length,
+      taskCount: tasks.length,
+    });
+  }
+
   return {
     projectRoot: scan.projectRoot,
     projectName: scan.projectName,
@@ -411,6 +431,7 @@ export function getProjectSnapshot(projectRoot, sessionId, dataDirInput) {
       touchedFileCount: Object.keys(session.touchedFiles || {}).length,
       tasks,
     },
+    sessions,
     counts: {
       totalWorkspaces: workspaces.length,
       touchedWorkspaces: touchedWorkspaces.length,
