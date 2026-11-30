@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "workspace-radar": {
+      "command": "bash",
+      "args": [
+        "${PLUGIN_ROOT}/bin/workspace-radar-mcp",
+        "--data-dir",
+        "${PLUGIN_DATA}"
+      ]
+    }
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "name": "workspace-radar",
+  "version": "0.1.0",
+  "description": "Visual map of multi-folder project workspaces, current session change attribution, and workspace-linked progress tracking.",
+  "type": "module",
+  "license": "MIT",
+  "private": false,
+  "bin": {
+    "workspace-radar": "./bin/workspace-radar"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.12.0",
+    "zod": "^3.24.0"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/ext-apps": "^1.0.0",
+    "esbuild": "^0.25.0"
+  }
+}

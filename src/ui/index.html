@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Workspace Radar</title>
+    <!-- INLINE_STYLES -->
+  </head>
+  <body>
+    <div id="app" class="radar-shell">
+      <header class="topbar">
+        <div class="topbar-left">
+          <div class="brand-dot" aria-hidden="true"></div>
+          <select id="project-select" class="project-select" aria-label="Project"></select>
+          <span id="session-badge" class="badge badge-muted">session</span>
+        </div>
+        <div class="topbar-actions">
+          <button id="refresh-btn" class="icon-btn" title="Refresh workspaces">↻</button>
+        </div>
+      </header>
+
+      <section id="metrics-bar" class="metrics-bar"></section>
+
+      <section id="focus-banner" class="focus-banner hidden"></section>
+
+      <section class="controls-bar">
+        <div class="tabs" role="tablist">
+          <button class="tab active" data-filter="all" role="tab">All</button>
+          <button class="tab" data-filter="touched" role="tab">Touched</button>
+          <button class="tab" data-filter="dirty" role="tab">Git Dirty</button>
+        </div>
+        <input id="search-input" class="search-input" type="search" placeholder="Filter workspaces or files..." />
+      </section>
+
+      <main class="main-content">
+        <section id="empty-state" class="empty-state hidden">
+          <h2>No project loaded</h2>
+          <p>Enter a project folder path to scan its workspaces and track session changes.</p>
+          <form id="scan-path-form" class="inline-form">
+            <input id="scan-path-input" type="text" placeholder="/path/to/your/project" required />
+            <button type="submit" class="primary-btn">Scan</button>
+          </form>
+        </section>
+
+        <section id="workspaces-section" class="section">
+          <div id="workspaces-list" class="workspaces-list"></div>
+        </section>
+
+        <section id="tasks-section" class="section">
+          <div class="section-head">
+            <h3>Done / Doing / Next</h3>
+            <span id="tasks-summary" class="badge badge-muted">0/0</span>
+          </div>
+          <div id="tasks-list" class="tasks-list"></div>
+          <form id="add-task-form" class="add-task-form">
+            <input id="task-title-input" type="text" placeholder="Add task or next step..." required />
+            <select id="task-ws-select" aria-label="Workspace">
+              <option value="">Any workspace</option>
+            </select>
+            <button type="submit" class="primary-btn">Add</button>
+          </form>
+        </section>
+      </main>
+    </div>
+    <!-- INLINE_SCRIPT -->
+  </body>
+</html>

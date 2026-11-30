@@ -1,0 +1,413 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { mapFileToWorkspace, scanProjectWorkspaces } from './scanner.mjs';
+
+function toPosix(p) {
+  return p.split(path.sep).join('/');
+}
+
+/**
+ * Resolve persistent data directory for workspace-radar state files.
+ */
+export function resolveDataDir(explicitDir) {
+  if (explicitDir && String(explicitDir).trim()) {
+    return path.resolve(String(explicitDir).trim());
+  }
+  if (process.env.WORKSPACE_RADAR_DATA_DIR?.trim()) {
+    return path.resolve(process.env.WORKSPACE_RADAR_DATA_DIR.trim());
+  }
+  if (process.env.PLUGIN_DATA?.trim()) {
+    return path.resolve(process.env.PLUGIN_DATA.trim());
+  }
+  return path.join(os.homedir(), '.workspace-radar', 'data');
+}
+
+function projectKey(projectRoot) {
+  return crypto.createHash('sha256').update(path.resolve(projectRoot)).digest('hex').slice(0, 12);
+}
+
+function ensureDir(dirPath) {
+  fs.mkdirSync(dirPath, { recursive: true });
+}
+
+function atomicWriteJson(filePath, data) {
+  ensureDir(path.dirname(filePath));
+  const tmpPath = `${filePath}.tmp-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
+  fs.writeFileSync(tmpPath, `${JSON.stringify(data, null, 2)}\n`, 'utf8');
+  fs.renameSync(tmpPath, filePath);
+}
+
+function readJsonSafe(filePath, fallback) {
+  try {
+    if (!fs.existsSync(filePath)) return fallback;
+    return JSON.parse(fs.readFileSync(filePath, 'utf8'));
+  } catch {
+    return fallback;
+  }
+}
+
+function indexFilePath(dataDir) {
+  return path.join(dataDir, 'index.json');
+}
+
+function projectFilePath(dataDir, projectRoot) {
+  return path.join(dataDir, 'projects', `${projectKey(projectRoot)}.json`);
+}
+
+function loadProjectState(dataDir, projectRoot) {
+  const resolvedRoot = path.resolve(projectRoot);
+  return readJsonSafe(projectFilePath(dataDir, resolvedRoot), {
+    projectRoot: resolvedRoot,
+    activeSessionId: null,
+    sessions: {},
+  });
+}
+
+function touchProjectIndex(dataDir, projectRoot, sessionId) {
+  const resolvedRoot = path.resolve(projectRoot);
+  const idxPath = indexFilePath(dataDir);
+  const index = readJsonSafe(idxPath, { recentProjects: [] });
+  const list = Array.isArray(index.recentProjects) ? index.recentProjects : [];
+  const now = new Date().toISOString();
+  const projectName = path.basename(resolvedRoot) || resolvedRoot;
+
+  const filtered = list.filter((p) => path.resolve(p.projectRoot) !== resolvedRoot);
+  filtered.unshift({
+    projectRoot: resolvedRoot,
+    projectName,
+    lastActiveAt: now,
+    activeSessionId: sessionId || null,
+  });
+
+  atomicWriteJson(idxPath, { recentProjects: filtered.slice(0, 30) });
+}
+
+function saveProjectState(dataDir, projectRoot, state) {
+  atomicWriteJson(projectFilePath(dataDir, projectRoot), state);
+  touchProjectIndex(dataDir, projectRoot, state.activeSessionId);
+}
+
+function ensureSession(state, sessionId) {
+  const sid = sessionId || state.activeSessionId || 'default';
+  const now = new Date().toISOString();
+  if (!state.sessions[sid]) {
+    state.sessions[sid] = {
+      sessionId: sid,
+      startedAt: now,
+      updatedAt: now,
+      summary: '',
+      touchedFiles: {},
+      tasks: [],
+    };
+  }
+  state.activeSessionId = sid;
+  return state.sessions[sid];
+}
+
+function normalizeRelativeFile(projectRoot, filePath) {
+  const resolvedRoot = path.resolve(projectRoot);
+  const absPath = path.isAbsolute(filePath)
+    ? path.resolve(filePath)
+    : path.resolve(resolvedRoot, filePath);
+  const rel = toPosix(path.relative(resolvedRoot, absPath));
+  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) {
+    return null;
+  }
+  return { relPath: rel, absPath };
+}
+
+/**
+ * Initialize or activate a session record for `projectRoot`.
+ */
+export function recordSessionStart(projectRoot, sessionId, dataDirInput) {
+  const dataDir = resolveDataDir(dataDirInput);
+  const resolvedRoot = path.resolve(projectRoot);
+  const state = loadProjectState(dataDir, resolvedRoot);
+  const session = ensureSession(state, sessionId);
+  session.updatedAt = new Date().toISOString();
+  saveProjectState(dataDir, resolvedRoot, state);
+  return session;
+}
+
+/**
+ * Record file modifications under a session, attributing each file to a workspace.
+ */
+export function recordTouchedFiles(projectRoot, sessionId, files, dataDirInput) {
+  if (!Array.isArray(files) || files.length === 0) return null;
+  const dataDir = resolveDataDir(dataDirInput);
+  const resolvedRoot = path.resolve(projectRoot);
+  const scan = scanProjectWorkspaces(resolvedRoot);
+  const state = loadProjectState(dataDir, resolvedRoot);
+  const session = ensureSession(state, sessionId);
+  const now = new Date().toISOString();
+
+  let changed = false;
+  for (const item of files) {
+    const rawPath = typeof item === 'string' ? item : item?.path;
+    if (!rawPath) continue;
+    const norm = normalizeRelativeFile(resolvedRoot, rawPath);
+    if (!norm) continue;
+
+    const action = typeof item === 'object' && item?.action ? String(item.action) : 'edit';
+    const workspaceId = mapFileToWorkspace(resolvedRoot, norm.absPath, scan.workspaces);
+    const existing = session.touchedFiles[norm.relPath];
+    session.touchedFiles[norm.relPath] = {
+      relPath: norm.relPath,
+      absPath: norm.absPath,
+      workspaceId,
+      action,
+      touchCount: existing ? existing.touchCount + 1 : 1,
+      firstTouchedAt: existing ? existing.firstTouchedAt : now,
+      lastTouchedAt: now,
+    };
+    changed = true;
+  }
+
+  if (changed) {
+    session.updatedAt = now;
+    saveProjectState(dataDir, resolvedRoot, state);
+  }
+  return session;
+}
+
+function makeTaskId() {
+  return `t_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+}
+
+function normalizeTaskStatus(status) {
+  if (status === 'done' || status === 'in_progress' || status === 'todo') {
+    return status;
+  }
+  return 'todo';
+}
+
+/**
+ * Sync session summary, tasks, and optional touched files.
+ */
+export function syncSessionPlan(projectRoot, sessionId, updates = {}, dataDirInput) {
+  const dataDir = resolveDataDir(dataDirInput);
+  const resolvedRoot = path.resolve(projectRoot);
+  const state = loadProjectState(dataDir, resolvedRoot);
+  const session = ensureSession(state, sessionId);
+  const now = new Date().toISOString();
+
+  if (typeof updates.summary === 'string') {
+    session.summary = updates.summary.trim();
+  }
+
+  if (Array.isArray(updates.tasks)) {
+    const incoming = updates.tasks
+      .filter((t) => t && typeof t.title === 'string' && t.title.trim())
+      .map((t) => ({
+        id: t.id ? String(t.id) : makeTaskId(),
+        title: t.title.trim(),
+        status: normalizeTaskStatus(t.status),
+        workspaces: Array.isArray(t.workspaces)
+          ? Array.from(new Set(t.workspaces.map((w) => String(w).trim()).filter(Boolean)))
+          : [],
+        updatedAt: now,
+      }));
+
+    if (updates.replaceTasks) {
+      session.tasks = incoming;
+    } else {
+      const byId = new Map(session.tasks.map((t) => [t.id, t]));
+      for (const task of incoming) {
+        const existingByTitle = !byId.has(task.id)
+          ? session.tasks.find((t) => t.title.toLowerCase() === task.title.toLowerCase())
+          : null;
+        if (existingByTitle) {
+          existingByTitle.status = task.status;
+          existingByTitle.workspaces = task.workspaces.length ? task.workspaces : existingByTitle.workspaces;
+          existingByTitle.updatedAt = now;
+        } else if (byId.has(task.id)) {
+          const target = byId.get(task.id);
+          target.title = task.title;
+          target.status = task.status;
+          target.workspaces = task.workspaces;
+          target.updatedAt = now;
+        } else {
+          session.tasks.push(task);
+        }
+      }
+    }
+  }
+
+  session.updatedAt = now;
+  saveProjectState(dataDir, resolvedRoot, state);
+
+  if (Array.isArray(updates.touchedFiles) && updates.touchedFiles.length > 0) {
+    recordTouchedFiles(resolvedRoot, session.sessionId, updates.touchedFiles, dataDir);
+  }
+
+  return getProjectSnapshot(resolvedRoot, session.sessionId, dataDir);
+}
+
+export function addTask(projectRoot, sessionId, title, workspaces = [], status = 'todo', dataDirInput) {
+  const cleanTitle = String(title || '').trim();
+  if (!cleanTitle) return getProjectSnapshot(projectRoot, sessionId, dataDirInput);
+
+  const dataDir = resolveDataDir(dataDirInput);
+  const resolvedRoot = path.resolve(projectRoot);
+  const state = loadProjectState(dataDir, resolvedRoot);
+  const session = ensureSession(state, sessionId);
+  const now = new Date().toISOString();
+
+  session.tasks.push({
+    id: makeTaskId(),
+    title: cleanTitle,
+    status: normalizeTaskStatus(status),
+    workspaces: Array.isArray(workspaces)
+      ? Array.from(new Set(workspaces.map((w) => String(w).trim()).filter(Boolean)))
+      : [],
+    updatedAt: now,
+  });
+  session.updatedAt = now;
+  saveProjectState(dataDir, resolvedRoot, state);
+  return getProjectSnapshot(resolvedRoot, session.sessionId, dataDir);
+}
+
+export function toggleTaskStatus(projectRoot, sessionId, taskId, nextStatus, dataDirInput) {
+  const dataDir = resolveDataDir(dataDirInput);
+  const resolvedRoot = path.resolve(projectRoot);
+  const state = loadProjectState(dataDir, resolvedRoot);
+  const session = ensureSession(state, sessionId);
+  const task = session.tasks.find((t) => t.id === taskId);
+  if (task) {
+    if (nextStatus) {
+      task.status = normalizeTaskStatus(nextStatus);
+    } else {
+      task.status = task.status === 'done' ? 'todo' : task.status === 'todo' ? 'in_progress' : 'done';
+    }
+    task.updatedAt = new Date().toISOString();
+    session.updatedAt = task.updatedAt;
+    saveProjectState(dataDir, resolvedRoot, state);
+  }
+  return getProjectSnapshot(resolvedRoot, session.sessionId, dataDir);
+}
+
+export function deleteTask(projectRoot, sessionId, taskId, dataDirInput) {
+  const dataDir = resolveDataDir(dataDirInput);
+  const resolvedRoot = path.resolve(projectRoot);
+  const state = loadProjectState(dataDir, resolvedRoot);
+  const session = ensureSession(state, sessionId);
+  session.tasks = session.tasks.filter((t) => t.id !== taskId);
+  session.updatedAt = new Date().toISOString();
+  saveProjectState(dataDir, resolvedRoot, state);
+  return getProjectSnapshot(resolvedRoot, session.sessionId, dataDir);
+}
+
+export function listRecentProjects(dataDirInput) {
+  const dataDir = resolveDataDir(dataDirInput);
+  const index = readJsonSafe(indexFilePath(dataDir), { recentProjects: [] });
+  return Array.isArray(index.recentProjects) ? index.recentProjects : [];
+}
+
+export function resolveDefaultProject(dataDirInput) {
+  const recent = listRecentProjects(dataDirInput);
+  for (const item of recent) {
+    if (item?.projectRoot && fs.existsSync(item.projectRoot)) {
+      return item.projectRoot;
+    }
+  }
+  if (process.cwd() && fs.existsSync(process.cwd())) {
+    return process.cwd();
+  }
+  return null;
+}
+
+/**
+ * Build the combined workspace + current-session change + task snapshot.
+ */
+export function getProjectSnapshot(projectRoot, sessionId, dataDirInput) {
+  const dataDir = resolveDataDir(dataDirInput);
+  const resolvedRoot = path.resolve(projectRoot);
+  const scan = scanProjectWorkspaces(resolvedRoot);
+  const state = loadProjectState(dataDir, resolvedRoot);
+
+  const effectiveSessionId = sessionId || state.activeSessionId || 'default';
+  const session = state.sessions[effectiveSessionId] || {
+    sessionId: effectiveSessionId,
+    startedAt: null,
+    updatedAt: null,
+    summary: '',
+    touchedFiles: {},
+    tasks: [],
+  };
+
+  // Re-map touched files against current workspace layout
+  const filesByWorkspace = new Map();
+  for (const ws of scan.workspaces) {
+    filesByWorkspace.set(ws.id, []);
+  }
+
+  for (const entry of Object.values(session.touchedFiles || {})) {
+    const wsId = mapFileToWorkspace(resolvedRoot, entry.absPath || entry.relPath, scan.workspaces);
+    const list = filesByWorkspace.get(wsId) || [];
+    list.push({
+      ...entry,
+      workspaceId: wsId,
+    });
+    filesByWorkspace.set(wsId, list);
+  }
+
+  const tasks = Array.isArray(session.tasks) ? session.tasks : [];
+
+  const workspaces = scan.workspaces.map((ws) => {
+    const sessionFiles = (filesByWorkspace.get(ws.id) || []).sort((a, b) =>
+      b.lastTouchedAt.localeCompare(a.lastTouchedAt),
+    );
+    const linkedTasks = tasks.filter((t) => Array.isArray(t.workspaces) && t.workspaces.includes(ws.id));
+    return {
+      ...ws,
+      touchedInSession: sessionFiles.length > 0,
+      sessionFileCount: sessionFiles.length,
+      sessionFiles,
+      linkedTasks,
+    };
+  });
+
+  // Sort: touched in session first, then pinned, then dirty, then original order
+  workspaces.sort((a, b) => {
+    if (a.touchedInSession !== b.touchedInSession) return a.touchedInSession ? -1 : 1;
+    if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+    if ((a.git.dirtyCount > 0) !== (b.git.dirtyCount > 0)) return a.git.dirtyCount > 0 ? -1 : 1;
+    if (a.id === '.' && b.id !== '.') return 1;
+    if (b.id === '.' && a.id !== '.') return -1;
+    return a.relPath.localeCompare(b.relPath);
+  });
+
+  const touchedWorkspaces = workspaces.filter((w) => w.touchedInSession);
+  const dirtyWorkspaces = workspaces.filter((w) => w.git.dirtyCount > 0);
+  const doneTasks = tasks.filter((t) => t.status === 'done').length;
+
+  // Register this project in recent list if not already present
+  touchProjectIndex(dataDir, resolvedRoot, effectiveSessionId);
+
+  return {
+    projectRoot: scan.projectRoot,
+    projectName: scan.projectName,
+    generatedAt: scan.generatedAt,
+    configPath: scan.configPath,
+    hasConfigFile: scan.hasConfigFile,
+    session: {
+      sessionId: effectiveSessionId,
+      startedAt: session.startedAt,
+      updatedAt: session.updatedAt,
+      summary: session.summary || '',
+      touchedFileCount: Object.keys(session.touchedFiles || {}).length,
+      tasks,
+    },
+    counts: {
+      totalWorkspaces: workspaces.length,
+      touchedWorkspaces: touchedWorkspaces.length,
+      dirtyWorkspaces: dirtyWorkspaces.length,
+      totalTasks: tasks.length,
+      doneTasks,
+    },
+    workspaces,
+    recentProjects: listRecentProjects(dataDir),
+  };
+}

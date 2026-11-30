@@ -1,0 +1,23 @@
+{
+  "workspace-radar": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "./bin/workspace-radar-hook",
+        "timeout": 5
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content|run_command|delete_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "./bin/workspace-radar-hook",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

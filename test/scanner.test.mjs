@@ -1,0 +1,71 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { test } from 'node:test';
+import { upsertWorkspaceEntry } from '../src/core/config.mjs';
+import { mapFileToWorkspace, scanProjectWorkspaces } from '../src/core/scanner.mjs';
+
+function makeTempDir(prefix) {
+  return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+}
+
+test('discovers nested git repos and monorepo packages with overrides', () => {
+  const root = makeTempDir('workspace-radar-scan-');
+  try {
+    fs.mkdirSync(path.join(root, 'packages/api'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'packages/web'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'services/worker'), { recursive: true });
+
+    fs.writeFileSync(
+      path.join(root, 'package.json'),
+      JSON.stringify({ name: 'demo-root', workspaces: ['packages/*'] }),
+    );
+    fs.writeFileSync(
+      path.join(root, 'packages/api/package.json'),
+      JSON.stringify({ name: '@demo/api', description: 'HTTP API service' }),
+    );
+    fs.writeFileSync(path.join(root, 'packages/web/README.md'), '# Web\n\nFrontend portal application.\n');
+
+    execFileSync('git', ['init', '-b', 'main'], { cwd: path.join(root, 'services/worker'), stdio: 'ignore' });
+    fs.writeFileSync(path.join(root, 'services/worker/README.md'), '# Worker\n\nBackground job runner.\n');
+
+    upsertWorkspaceEntry(root, 'packages/api', {
+      name: 'Core API',
+      group: 'Backend',
+      description: 'Gateway and auth handlers',
+      pinned: true,
+    });
+
+    const scan = scanProjectWorkspaces(root);
+    const ids = scan.workspaces.map((w) => w.id);
+
+    assert.ok(ids.includes('packages/api'));
+    assert.ok(ids.includes('packages/web'));
+    assert.ok(ids.includes('services/worker'));
+    assert.ok(ids.includes('.'));
+
+    const api = scan.workspaces.find((w) => w.id === 'packages/api');
+    assert.equal(api.name, 'Core API');
+    assert.equal(api.group, 'Backend');
+    assert.equal(api.description, 'Gateway and auth handlers');
+    assert.equal(api.pinned, true);
+
+    const web = scan.workspaces.find((w) => w.id === 'packages/web');
+    assert.equal(web.description, 'Frontend portal application.');
+
+    const worker = scan.workspaces.find((w) => w.id === 'services/worker');
+    assert.equal(worker.kind, 'git-repo');
+    assert.equal(worker.git.isRepo, true);
+    assert.equal(worker.git.dirtyCount, 1);
+
+    assert.equal(
+      mapFileToWorkspace(root, path.join(root, 'packages/api/src/index.ts'), scan.workspaces),
+      'packages/api',
+    );
+    assert.equal(mapFileToWorkspace(root, path.join(root, 'README.md'), scan.workspaces), '.');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

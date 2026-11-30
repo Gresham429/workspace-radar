@@ -1,0 +1,18 @@
+{
+  "name": "workspace-radar",
+  "displayName": "Workspace Radar",
+  "description": "Visual map of multi-folder project workspaces, current session change attribution, and workspace-linked progress tracking.",
+  "version": "0.1.0",
+  "logo": "assets/logo.svg",
+  "author": {
+    "name": "Xuejia Chen",
+    "url": "https://github.com/gresham429"
+  },
+  "homepage": "https://github.com/gresham429/workspace-radar",
+  "repository": "https://github.com/gresham429/workspace-radar",
+  "suggestedPrompts": [
+    "Open Workspace Radar for the current project",
+    "Scan all workspaces and summarize which ones were modified in this session",
+    "Sync current progress and next steps across affected workspaces"
+  ]
+}

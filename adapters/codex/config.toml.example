@@ -1,0 +1,4 @@
+# Add to ~/.codex/config.toml (replace /ABS/PATH/TO/workspace-radar)
+[mcp_servers.workspace_radar]
+command = "bash"
+args = ["/ABS/PATH/TO/workspace-radar/bin/workspace-radar-mcp"]
