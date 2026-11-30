@@ -54,13 +54,24 @@ async function buildUiHtml() {
     minify: true,
   });
 
-  const jsCode = uiRes.outputFiles[0].text;
-  const cssCode = fs.readFileSync(path.join(rootDir, 'src/ui/styles.css'), 'utf8');
+  const jsCode = uiRes.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
+  const cssCode = fs.readFileSync(path.join(rootDir, 'src/ui/styles.css'), 'utf8').replace(/<\/style/gi, '<\\/style');
   const template = fs.readFileSync(path.join(rootDir, 'src/ui/index.html'), 'utf8');
 
   const bundledHtml = template
-    .replace('<!-- INLINE_STYLES -->', `<style>\n${cssCode}\n</style>`)
-    .replace('<!-- INLINE_SCRIPT -->', `<script>\n${jsCode}\n</script>`);
+    .replace('<!-- INLINE_STYLES -->', () => `<style>\n${cssCode}\n</style>`)
+    .replace('<!-- INLINE_SCRIPT -->', () => `<script>\n${jsCode}\n</script>`);
+
+  const htmlTagCount = (bundledHtml.match(/<html\b/gi) || []).length;
+  if (htmlTagCount !== 1) {
+    throw new Error(`Expected 1 <html> tag in bundled ui.html, found ${htmlTagCount}`);
+  }
+  const scriptMatch = bundledHtml.match(/<script>([\s\S]*)<\/script>/);
+  if (!scriptMatch) {
+    throw new Error('Missing inline <script> in bundled ui.html');
+  }
+  // Verify bundled JS parses cleanly before writing dist/ui.html
+  new Function(scriptMatch[1]);
 
   fs.writeFileSync(path.join(distDir, 'ui.html'), bundledHtml, 'utf8');
 }

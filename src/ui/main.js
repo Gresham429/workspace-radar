@@ -22,8 +22,10 @@ const el = {
   projectSelect: document.getElementById('project-select'),
   sessionBadge: document.getElementById('session-badge'),
   refreshBtn: document.getElementById('refresh-btn'),
+  errorBanner: document.getElementById('error-banner'),
   metricsBar: document.getElementById('metrics-bar'),
   focusBanner: document.getElementById('focus-banner'),
+  controlsBar: document.getElementById('controls-bar'),
   searchInput: document.getElementById('search-input'),
   emptyState: document.getElementById('empty-state'),
   scanPathForm: document.getElementById('scan-path-form'),
@@ -72,10 +74,27 @@ async function openFileInHost(absPath) {
   }
 }
 
+function showError(msg) {
+  if (!el.errorBanner) return;
+  el.errorBanner.textContent = msg;
+  el.errorBanner.classList.remove('hidden');
+}
+
+function clearError() {
+  if (!el.errorBanner) return;
+  el.errorBanner.textContent = '';
+  el.errorBanner.classList.add('hidden');
+}
+
 async function callAppTool(name, args) {
-  const res = await app.callServerTool({ name, arguments: args });
-  if (res?.structuredContent) {
-    setSnapshot(res.structuredContent);
+  clearError();
+  try {
+    const res = await app.callServerTool({ name, arguments: args });
+    if (res?.structuredContent) {
+      setSnapshot(res.structuredContent);
+    }
+  } catch (err) {
+    showError(err?.message || 'Failed to communicate with Workspace Radar server.');
   }
 }
 
@@ -402,12 +421,16 @@ function render() {
 
   if (snapshot.empty || !snapshot.projectRoot) {
     el.emptyState.classList.remove('hidden');
+    el.metricsBar.classList.add('hidden');
+    el.controlsBar.classList.add('hidden');
     el.workspacesSection.classList.add('hidden');
     el.tasksSection.classList.add('hidden');
     return;
   }
 
   el.emptyState.classList.add('hidden');
+  el.metricsBar.classList.remove('hidden');
+  el.controlsBar.classList.remove('hidden');
   el.workspacesSection.classList.remove('hidden');
   el.tasksSection.classList.remove('hidden');
 
@@ -480,6 +503,13 @@ async function boot() {
   applyHostContext(app.getHostContext());
   const caps = app.getHostCapabilities();
   state.canUpdateContext = Boolean(caps?.updateModelContext);
+  setTimeout(() => {
+    if (!state.snapshot) {
+      callAppTool('workspace_radar_ui_refresh', {});
+    }
+  }, 300);
 }
 
-boot().catch(() => {});
+boot().catch((err) => {
+  showError(err?.message || 'Workspace Radar failed to connect to host.');
+});

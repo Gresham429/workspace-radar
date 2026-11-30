@@ -305,6 +305,16 @@ export function listRecentProjects(dataDirInput) {
   return Array.isArray(index.recentProjects) ? index.recentProjects : [];
 }
 
+function isPluginInstallDir(dirPath) {
+  const resolved = path.resolve(dirPath);
+  const pluginRoot = process.env.PLUGIN_ROOT ? path.resolve(process.env.PLUGIN_ROOT) : null;
+  if (pluginRoot && (resolved === pluginRoot || resolved.startsWith(pluginRoot + path.sep))) {
+    return true;
+  }
+  const normalized = toPosix(resolved);
+  return normalized.includes('/.gemini/config/plugins/') || normalized.includes('/.codex/plugins/');
+}
+
 export function resolveDefaultProject(dataDirInput) {
   const recent = listRecentProjects(dataDirInput);
   for (const item of recent) {
@@ -312,8 +322,9 @@ export function resolveDefaultProject(dataDirInput) {
       return item.projectRoot;
     }
   }
-  if (process.cwd() && fs.existsSync(process.cwd())) {
-    return process.cwd();
+  const cwd = process.cwd();
+  if (cwd && fs.existsSync(cwd) && !isPluginInstallDir(cwd)) {
+    return cwd;
   }
   return null;
 }

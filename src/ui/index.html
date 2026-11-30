@@ -19,11 +19,13 @@
         </div>
       </header>
 
-      <section id="metrics-bar" class="metrics-bar"></section>
+      <div id="error-banner" class="error-banner hidden"></div>
+
+      <section id="metrics-bar" class="metrics-bar hidden"></section>
 
       <section id="focus-banner" class="focus-banner hidden"></section>
 
-      <section class="controls-bar">
+      <section id="controls-bar" class="controls-bar hidden">
         <div class="tabs" role="tablist">
           <button class="tab active" data-filter="all" role="tab">All</button>
           <button class="tab" data-filter="touched" role="tab">Touched</button>
@@ -42,11 +44,11 @@
           </form>
         </section>
 
-        <section id="workspaces-section" class="section">
+        <section id="workspaces-section" class="section hidden">
           <div id="workspaces-list" class="workspaces-list"></div>
         </section>
 
-        <section id="tasks-section" class="section">
+        <section id="tasks-section" class="section hidden">
           <div class="section-head">
             <h3>Done / Doing / Next</h3>
             <span id="tasks-summary" class="badge badge-muted">0/0</span>

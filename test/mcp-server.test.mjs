@@ -89,7 +89,12 @@ test('MCP server exposes UI resource, tools, and workspace/task operations over 
 
     const resource = await rpc.request('resources/read', { uri: 'ui://workspace-radar/app.html' });
     assert.equal(resource.contents[0].mimeType, 'text/html;profile=mcp-app');
-    assert.ok(resource.contents[0].text.includes('<div id="app"'));
+    const html = resource.contents[0].text;
+    assert.ok(html.includes('<div id="app"'));
+    assert.equal((html.match(/<html\b/gi) || []).length, 1);
+    const scriptMatch = html.match(/<script>([\s\S]*)<\/script>/);
+    assert.ok(scriptMatch);
+    assert.doesNotThrow(() => new Function(scriptMatch[1]));
 
     const openRes = await rpc.request('tools/call', {
       name: 'workspace_radar_open',
