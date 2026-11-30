@@ -48,7 +48,10 @@ This installs the built plugin bundle into `~/.gemini/config/plugins/workspace-r
 3. **Open a running session**:
    - Sessions already running before installation will sync on their next turn (`PreInvocation`) or when you click **`↻`**.
    - You can also click **`+`** in the top-right bar and paste any project path directly.
-4. **Manage multi-folder projects**:
+4. **Switch or aggregate parallel sessions**:
+   - When multiple sessions run concurrently in the same project, a live session strip appears below the project path bar showing each session's status (`running` / `completed` / `idle`) and modified file count.
+   - Select **`All`** (`__all__`) in the session strip or dropdown to inspect combined workspace edits and Kanban tasks across all active sessions at once.
+5. **Manage multi-folder projects**:
    - Click **`+ Add Folder`** in the **Workspaces** header to mount additional local folders (matching multi-folder Antigravity projects 1-to-1 without internal subfolder clutter), or click **`×`** to unmount a secondary folder.
 5. **Inspect files and paths**:
    - Click **Copy** on the project path bar or any workspace card to copy its local path.
@@ -157,7 +160,8 @@ New subdirectories added later still appear automatically even if `.workspace-ma
 | `PLUGIN_DATA` | Set by Antigravity | Used automatically by `--data-dir` when installed as a plugin |
 | `WORKSPACE_RADAR_UI_HTML` | `dist/ui.html` | Optional path to load custom/unbundled UI HTML during development |
 
-- State files (`index.json` and `projects/<hash>.json`) store only project roots, session IDs, modified file paths, task items, and language preference. Prompts, model names, and raw transcripts are never stored.
+- State files (`index.json`, `projects/<hash>.json`, and isolated per-session files under `sessions/<hash>/<sessionId>.json`) store only project roots, session IDs, modified file paths, task items, and language preference. Prompts, model names, shell commands, and raw transcripts are never stored.
+- `PreToolUse` / `PostToolUse` hooks diff Git dirty-file snapshots around shell commands (`run_command` / `Bash`) to keep file attribution isolated across concurrent sessions.
 
 ---
 

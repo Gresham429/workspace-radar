@@ -277,6 +277,98 @@ body {
   border-radius: 8px;
 }
 
+.session-strip {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  overflow-x: auto;
+  padding-bottom: 1px;
+  scrollbar-width: thin;
+}
+
+.session-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid var(--border-2);
+  background: var(--bg-1);
+  color: var(--fg-2);
+  border-radius: 999px;
+  font-family: var(--mono);
+  font-size: 11px;
+  padding: 2px 8px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.session-pill:hover {
+  background: var(--bg-3);
+  color: var(--fg-1);
+}
+
+.session-pill.active {
+  background: color-mix(in srgb, var(--hue-indigo) 12%, var(--bg-1));
+  border-color: color-mix(in srgb, var(--hue-indigo) 42%, var(--border-1));
+  color: var(--hue-indigo);
+  font-weight: 600;
+}
+
+.session-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--fg-3);
+}
+
+.session-dot.running {
+  background: var(--hue-sky);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--hue-sky) 25%, transparent);
+}
+
+.session-dot.completed {
+  background: var(--hue-emerald);
+}
+
+.session-dot.idle {
+  background: var(--fg-3);
+}
+
+.session-pill-count {
+  font-size: 10px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--bg-2);
+  color: var(--fg-2);
+}
+
+.session-pill.active .session-pill-count {
+  background: color-mix(in srgb, var(--hue-indigo) 16%, var(--bg-1));
+  color: var(--hue-indigo);
+}
+
+.session-tag {
+  display: inline-flex;
+  align-items: center;
+  font-family: var(--mono);
+  font-size: 10px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--bg-2);
+  border: 1px solid var(--border-2);
+  color: var(--fg-2);
+  white-space: nowrap;
+}
+
+.file-row-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
 .path-drawer input {
   flex: 1;
   min-width: 0;

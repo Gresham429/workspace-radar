@@ -60,9 +60,20 @@ test('handles Antigravity and Codex hook payloads without storing prompts or mod
     assert.equal(snapshot.counts.touchedWorkspaces, 2);
     assert.equal(snapshot.session.touchedFileCount, 2);
 
-    // Verify no prompt/model/transcript fields exist anywhere in persisted dataDir
-    const projectFiles = fs.readdirSync(path.join(dataDir, 'projects'));
-    const rawSaved = fs.readFileSync(path.join(dataDir, 'projects', projectFiles[0]), 'utf8');
+    // Verify no prompt/model/transcript fields exist anywhere in persisted dataDir (projects or sessions)
+    const walkJsonFiles = (dir) => {
+      if (!fs.existsSync(dir)) return [];
+      const out = [];
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) out.push(...walkJsonFiles(full));
+        else if (entry.name.endsWith('.json')) out.push(full);
+      }
+      return out;
+    };
+    const savedFiles = walkJsonFiles(dataDir);
+    assert.ok(savedFiles.length >= 2);
+    const rawSaved = savedFiles.map((f) => fs.readFileSync(f, 'utf8')).join('\n');
     assert.equal(rawSaved.includes('SECRET_PROMPT_SHOULD_NOT_BE_SAVED'), false);
     assert.equal(rawSaved.includes('SECRET_MODEL_NAME'), false);
     assert.equal(rawSaved.includes('secret-transcript'), false);
@@ -272,8 +283,16 @@ test('parses JSON-stringified steps and backfills prior transcript activity with
     assert.deepEqual(snap.session.tasks[0].workspaces, ['figures']);
     assert.deepEqual(snap.session.tasks[1].workspaces, ['sections']);
 
-    const projectFiles = fs.readdirSync(path.join(dataDir, 'projects'));
-    const rawSaved = fs.readFileSync(path.join(dataDir, 'projects', projectFiles[0]), 'utf8');
+    const projFiles = [];
+    const scanJson = (dir) => {
+      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        const p = path.join(dir, e.name);
+        if (e.isDirectory()) scanJson(p);
+        else if (e.name.endsWith('.json')) projFiles.push(p);
+      }
+    };
+    scanJson(dataDir);
+    const rawSaved = projFiles.map((f) => fs.readFileSync(f, 'utf8')).join('\n');
     assert.equal(rawSaved.includes('SECRET_USER_PROMPT_MUST_NOT_LEAK'), false);
     assert.equal(rawSaved.includes('SECRET_MODEL_MUST_NOT_LEAK'), false);
     assert.equal(rawSaved.includes(transcriptPath), false);
@@ -431,5 +450,82 @@ test('tracks and backfills edits across all mounted workspacePaths roots', () =>
     fs.rmSync(parent, { recursive: true, force: true });
     fs.rmSync(dataDir, { recursive: true, force: true });
     fs.rmSync(transcriptDir, { recursive: true, force: true });
+  }
+});
+
+test('uses PreToolUse/PostToolUse git diff and cross-session exclusion to prevent Shell attribution bleed', () => {
+  const root = makeTempDir('workspace-radar-shelldiff-');
+  const dataDir = makeTempDir('workspace-radar-shelldiff-data-');
+  try {
+    const realRoot = fs.realpathSync(root);
+    execFileSync('git', ['init', '-b', 'main'], { cwd: realRoot, stdio: 'ignore' });
+    fs.mkdirSync(path.join(realRoot, 'packages/a'), { recursive: true });
+    fs.mkdirSync(path.join(realRoot, 'packages/b'), { recursive: true });
+    fs.writeFileSync(path.join(realRoot, 'package.json'), JSON.stringify({ name: 'diff-demo', workspaces: ['packages/*'] }));
+    fs.writeFileSync(path.join(realRoot, 'packages/a/fileA.js'), 'export const a = 1;\n');
+    execFileSync('git', ['add', '.'], { cwd: realRoot, stdio: 'ignore' });
+    execFileSync('git', ['-c', 'user.name=test', '-c', 'user.email=test@example.com', 'commit', '-m', 'init'], {
+      cwd: realRoot,
+      stdio: 'ignore',
+    });
+
+    // Session A modifies fileA.js and leaves it dirty in git
+    fs.writeFileSync(path.join(realRoot, 'packages/a/fileA.js'), 'export const a = 2;\n');
+    handleHookEvent(
+      {
+        conversationId: 'sess-A',
+        workspacePaths: [realRoot],
+        hookEventName: 'PostToolUse',
+        toolCall: { name: 'edit_file', args: { Path: path.join(realRoot, 'packages/a/fileA.js') } },
+      },
+      dataDir,
+    );
+
+    // Session B runs PreToolUse(run_command) -> touches fileB.js -> PostToolUse(run_command)
+    const preRes = handleHookEvent(
+      {
+        conversationId: 'sess-B',
+        workspacePaths: [realRoot],
+        hookEventName: 'PreToolUse',
+        toolCall: { name: 'run_command', args: { CommandLine: 'SECRET_CMD_NOT_SAVED' } },
+      },
+      dataDir,
+    );
+    assert.equal(preRes.handled, true);
+    assert.equal(preRes.eventName, 'PreToolUse');
+
+    fs.writeFileSync(path.join(realRoot, 'packages/b/fileB.js'), 'export const b = 1;\n');
+    const postRes = handleHookEvent(
+      {
+        conversationId: 'sess-B',
+        workspacePaths: [realRoot],
+        hookEventName: 'PostToolUse',
+        toolCall: { name: 'run_command', args: { CommandLine: 'SECRET_CMD_NOT_SAVED' } },
+      },
+      dataDir,
+    );
+    assert.equal(postRes.handled, true);
+    assert.equal(postRes.fileCount, 1);
+
+    const snapB = getProjectSnapshot(realRoot, 'sess-B', dataDir);
+    assert.equal(snapB.session.touchedFileCount, 1);
+    assert.equal(snapB.workspaces.find((w) => w.id === 'packages/b').touchedInSession, true);
+    assert.equal(snapB.workspaces.find((w) => w.id === 'packages/a').touchedInSession, false);
+
+    // Fallback without PreToolUse: Session C runs shell without creating new files; does NOT steal A or B files
+    const fallbackRes = handleHookEvent(
+      {
+        conversationId: 'sess-C',
+        workspacePaths: [realRoot],
+        hookEventName: 'PostToolUse',
+        toolCall: { name: 'run_command', args: { CommandLine: 'echo ok' } },
+      },
+      dataDir,
+    );
+    assert.equal(fallbackRes.handled, true);
+    assert.equal(fallbackRes.fileCount, 0);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(dataDir, { recursive: true, force: true });
   }
 });

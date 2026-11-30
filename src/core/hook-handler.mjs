@@ -10,9 +10,12 @@ import {
 } from './session-sync.mjs';
 import {
   backfillSessionFromTranscript,
+  consumeShellPreSnapshot,
   isPluginInstallDir,
+  listOtherSessionsTouchedAbsPaths,
   recordSessionStart,
   recordTouchedFiles,
+  saveShellPreSnapshot,
   syncSessionPlan,
 } from './tracker.mjs';
 
@@ -110,17 +113,18 @@ export function normalizeHookPayload(raw = {}) {
   };
 }
 
-function collectModifiedFilesFromGit(projectRoot) {
+function collectModifiedEntriesFromGit(rootPath) {
   try {
     const out = execFileSync('git', ['status', '--porcelain=v1', '-uall'], {
-      cwd: projectRoot,
+      cwd: rootPath,
       encoding: 'utf8',
       timeout: 1200,
       stdio: ['ignore', 'pipe', 'ignore'],
     });
-    const files = [];
+    const entries = {};
     for (const line of out.split(/\r?\n/)) {
       if (!line || line.length < 4) continue;
+      const xy = line.slice(0, 2);
       let filePart = line.slice(3).trim();
       if (filePart.includes(' -> ')) {
         filePart = filePart.split(' -> ').pop().trim();
@@ -128,14 +132,40 @@ function collectModifiedFilesFromGit(projectRoot) {
       if (filePart.startsWith('"') && filePart.endsWith('"')) {
         filePart = filePart.slice(1, -1);
       }
-      if (filePart) {
-        files.push({ path: path.resolve(projectRoot, filePart), action: 'shell' });
+      if (!filePart) continue;
+      const absPath = path.resolve(rootPath, filePart);
+      let mtimeMs = 0;
+      try {
+        mtimeMs = fs.statSync(absPath).mtimeMs;
+      } catch {
+        mtimeMs = 0;
       }
+      entries[absPath] = { status: xy, mtimeMs };
     }
-    return files;
+    return entries;
   } catch {
-    return [];
+    return {};
   }
+}
+
+function captureGitDirtySnapshot(roots) {
+  const combined = {};
+  for (const root of roots) {
+    if (!root || !fs.existsSync(root)) continue;
+    Object.assign(combined, collectModifiedEntriesFromGit(root));
+  }
+  return combined;
+}
+
+function diffGitSnapshots(beforeMap = {}, afterMap = {}) {
+  const changed = [];
+  for (const [absPath, afterInfo] of Object.entries(afterMap)) {
+    const prev = beforeMap[absPath];
+    if (!prev || prev.status !== afterInfo.status || prev.mtimeMs !== afterInfo.mtimeMs) {
+      changed.push({ path: absPath, action: 'shell' });
+    }
+  }
+  return changed;
 }
 
 /**
@@ -159,6 +189,21 @@ export function handleHookEvent(rawPayload, dataDirInput) {
       { force: normalized.eventName === 'Stop', workspacePaths },
     );
     return { handled: true, eventName: normalized.eventName };
+  }
+
+  if (normalized.eventName === 'PreToolUse') {
+    const lowerName = normalized.toolName.toLowerCase();
+    if (!SHELL_TOOLS.has(lowerName)) {
+      return { handled: false };
+    }
+    const projectRoot = resolveProjectRoot(normalized.rawPayload);
+    if (!projectRoot) {
+      return { handled: false };
+    }
+    const roots = workspacePaths.length > 0 ? workspacePaths : [projectRoot];
+    const snapshot = captureGitDirtySnapshot(roots);
+    saveShellPreSnapshot(projectRoot, normalized.sessionId, snapshot, dataDirInput, { workspacePaths });
+    return { handled: true, eventName: 'PreToolUse', fileCount: Object.keys(snapshot).length };
   }
 
   if (normalized.eventName === 'PostToolUse') {
@@ -187,8 +232,18 @@ export function handleHookEvent(rawPayload, dataDirInput) {
 
     const files = extractFilePathsFromArgs(normalized.toolName, normalized.toolArgs);
     if (files.length === 0 && SHELL_TOOLS.has(lowerName) && initialRoot) {
-      for (const root of workspacePaths.length > 0 ? workspacePaths : [initialRoot]) {
-        files.push(...collectModifiedFilesFromGit(root));
+      const roots = workspacePaths.length > 0 ? workspacePaths : [initialRoot];
+      const afterSnapshot = captureGitDirtySnapshot(roots);
+      const preSnapshot = consumeShellPreSnapshot(initialRoot, normalized.sessionId, dataDirInput);
+      if (preSnapshot) {
+        files.push(...diffGitSnapshots(preSnapshot.files || {}, afterSnapshot));
+      } else {
+        const otherOwned = listOtherSessionsTouchedAbsPaths(initialRoot, normalized.sessionId, dataDirInput);
+        for (const absPath of Object.keys(afterSnapshot)) {
+          if (!otherOwned.has(path.resolve(absPath))) {
+            files.push({ path: absPath, action: 'shell' });
+          }
+        }
       }
     }
     const projectRoot = initialRoot || resolveProjectRoot(normalized.rawPayload, files);

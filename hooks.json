@@ -14,6 +14,18 @@
         "timeout": 5
       }
     ],
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "./bin/workspace-radar-hook",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
     "PostToolUse": [
       {
         "matcher": "write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content|run_command|delete_file|update_steps|update_focus|update_plan|todo_write",

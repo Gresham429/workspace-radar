@@ -169,6 +169,41 @@ test('MCP server exposes UI resource, tools, and workspace/task operations over 
     } finally {
       fs.rmSync(extraFolder, { recursive: true, force: true });
     }
+
+    await rpc.request('tools/call', {
+      name: 'workspace_radar_sync_plan',
+      arguments: {
+        projectRoot,
+        sessionId: 'sess-mcp-2',
+        summary: 'Second parallel session',
+        touchedFiles: [{ path: 'packages/api/index.ts', action: 'edit' }],
+        tasks: [{ title: 'Parallel API task', status: 'todo', workspaces: ['packages/api'] }],
+      },
+    });
+
+    const allViewRes = await rpc.request('tools/call', {
+      name: 'workspace_radar_ui_refresh',
+      arguments: { projectRoot, sessionId: '__all__' },
+    });
+    assert.equal(allViewRes.structuredContent.session.sessionId, '__all__');
+    assert.equal(allViewRes.structuredContent.counts.totalSessions, 2);
+    assert.equal(allViewRes.structuredContent.counts.touchedWorkspaces, 2);
+
+    const taskFromSess2 = allViewRes.structuredContent.session.tasks.find((t) => t.sessionId === 'sess-mcp-2');
+    assert.ok(taskFromSess2);
+    const toggledFromAll = await rpc.request('tools/call', {
+      name: 'workspace_radar_ui_task',
+      arguments: {
+        projectRoot,
+        sessionId: '__all__',
+        targetSessionId: 'sess-mcp-2',
+        op: 'toggle',
+        id: taskFromSess2.id,
+        status: 'done',
+      },
+    });
+    assert.equal(toggledFromAll.structuredContent.session.sessionId, '__all__');
+    assert.equal(toggledFromAll.structuredContent.counts.doneTasks, 3);
   } finally {
     proc.kill();
     fs.rmSync(projectRoot, { recursive: true, force: true });

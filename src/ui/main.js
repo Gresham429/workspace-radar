@@ -5,6 +5,7 @@ import {
 } from '@modelcontextprotocol/ext-apps';
 import { z } from 'zod';
 
+const ALL_SESSIONS_ID = '__all__';
 const ToggleResultSchema = z.object({ isError: z.boolean().optional() }).passthrough();
 
 const HUE_PALETTE = [
@@ -20,6 +21,8 @@ const HUE_PALETTE = [
 const UI_TEXT = {
   zh: {
     noProjects: '暂无项目',
+    allSessions: (n) => `全部会话 (${n})`,
+    allSessionsShort: (n) => `全部 (${n})`,
     openPathTitle: '打开其他项目目录',
     refreshTitle: '刷新工作区与进度',
     drawerPlaceholder: '输入项目绝对路径，例如 /Users/...',
@@ -87,6 +90,8 @@ const UI_TEXT = {
   },
   en: {
     noProjects: 'No projects',
+    allSessions: (n) => `All sessions (${n})`,
+    allSessionsShort: (n) => `All (${n})`,
     openPathTitle: 'Open another project folder',
     refreshTitle: 'Refresh workspaces',
     drawerPlaceholder: '/path/to/another/project',
@@ -190,6 +195,7 @@ const el = {
   refreshBtn: document.getElementById('refresh-btn'),
   projectPathBar: document.getElementById('project-path-bar'),
   projectPathText: document.getElementById('project-path-text'),
+  sessionStrip: document.getElementById('session-strip'),
   rootsCountPill: document.getElementById('roots-count-pill'),
   sessionStatePill: document.getElementById('session-state-pill'),
   syncedTime: document.getElementById('synced-time'),
@@ -413,17 +419,30 @@ function renderProjects(snapshot) {
 }
 
 function renderSessions(snapshot) {
+  const txt = t();
   const list = Array.isArray(snapshot.sessions) ? snapshot.sessions : [];
   const activeId = snapshot.session?.sessionId || 'default';
   const map = new Map();
   for (const s of list) {
-    if (s?.sessionId) map.set(s.sessionId, s);
+    if (s?.sessionId && s.sessionId !== ALL_SESSIONS_ID) map.set(s.sessionId, s);
   }
-  if (!map.has(activeId)) {
-    map.set(activeId, { sessionId: activeId, touchedFileCount: snapshot.session?.touchedFileCount || 0 });
+  if (activeId !== ALL_SESSIONS_ID && !map.has(activeId)) {
+    map.set(activeId, {
+      sessionId: activeId,
+      runState: snapshot.session?.runState || 'idle',
+      touchedFileCount: snapshot.session?.touchedFileCount || 0,
+    });
   }
 
   el.sessionSelect.innerHTML = '';
+  if (map.size > 1) {
+    const allOpt = document.createElement('option');
+    allOpt.value = ALL_SESSIONS_ID;
+    allOpt.textContent = txt.allSessions(map.size);
+    if (activeId === ALL_SESSIONS_ID) allOpt.selected = true;
+    el.sessionSelect.appendChild(allOpt);
+  }
+
   for (const [sid, info] of map.entries()) {
     const opt = document.createElement('option');
     opt.value = sid;
@@ -433,6 +452,46 @@ function renderSessions(snapshot) {
     if (sid === activeId) opt.selected = true;
     el.sessionSelect.appendChild(opt);
   }
+
+  if (snapshot.empty || !snapshot.projectRoot || map.size <= 1) {
+    el.sessionStrip.innerHTML = '';
+    el.sessionStrip.classList.add('hidden');
+    return;
+  }
+
+  el.sessionStrip.innerHTML = '';
+  const switchSession = (targetId) => {
+    if (targetId === activeId) return;
+    state.expanded.clear();
+    callAppTool('workspace_radar_ui_refresh', {
+      projectRoot: snapshot.projectRoot,
+      sessionId: targetId,
+    });
+  };
+
+  const allPill = document.createElement('button');
+  allPill.type = 'button';
+  allPill.className = `session-pill${activeId === ALL_SESSIONS_ID ? ' active' : ''}`;
+  allPill.innerHTML = `<span>${escapeHtml(txt.allSessionsShort(map.size))}</span>`;
+  allPill.addEventListener('click', () => switchSession(ALL_SESSIONS_ID));
+  el.sessionStrip.appendChild(allPill);
+
+  for (const [sid, info] of Array.from(map.entries()).slice(0, 6)) {
+    const pill = document.createElement('button');
+    pill.type = 'button';
+    const rs = info.runState || 'idle';
+    const shortId = sid.length > 10 ? sid.slice(0, 8) : sid;
+    const count = info.touchedFileCount || 0;
+    pill.className = `session-pill${sid === activeId ? ' active' : ''}`;
+    pill.title = info.summaryZh || info.summaryEn || info.summary || sid;
+    pill.innerHTML = `<span class="session-dot ${escapeHtml(rs)}"></span><span>${escapeHtml(shortId)}</span>${
+      count > 0 ? `<span class="session-pill-count">${count}</span>` : ''
+    }`;
+    pill.addEventListener('click', () => switchSession(sid));
+    el.sessionStrip.appendChild(pill);
+  }
+
+  el.sessionStrip.classList.remove('hidden');
 }
 
 function renderMetrics(snapshot) {
@@ -513,7 +572,7 @@ function filterWorkspaces(workspaces) {
   });
 }
 
-function createFileRows(files, badgeClass, labelFn, wsSectionTitle) {
+function createFileRows(files, badgeClass, labelFn, wsSectionTitle, isAllSessions = false) {
   const wrap = document.createElement('div');
   const title = document.createElement('div');
   title.className = 'ws-subhead';
@@ -530,11 +589,25 @@ function createFileRows(files, badgeClass, labelFn, wsSectionTitle) {
     btn.innerHTML = `${ICONS.file}<span>${escapeHtml(f.relPath)}</span>`;
     btn.title = f.absPath;
     btn.addEventListener('click', () => openFileInHost(f.absPath));
+
+    const metaWrap = document.createElement('div');
+    metaWrap.className = 'file-row-meta';
+    if (isAllSessions && Array.isArray(f.sessionIds)) {
+      for (const sid of f.sessionIds.slice(0, 3)) {
+        const sTag = document.createElement('span');
+        sTag.className = 'session-tag';
+        sTag.textContent = sid.length > 10 ? sid.slice(0, 8) : sid;
+        sTag.title = sid;
+        metaWrap.appendChild(sTag);
+      }
+    }
     const tag = document.createElement('span');
     tag.className = `badge ${badgeClass}`;
     tag.textContent = labelFn(f);
+    metaWrap.appendChild(tag);
+
     row.appendChild(btn);
-    row.appendChild(tag);
+    row.appendChild(metaWrap);
     list.appendChild(row);
   }
   wrap.appendChild(list);
@@ -721,6 +794,7 @@ function renderWorkspaces(snapshot) {
             'badge-accent',
             (f) => f.action || 'edit',
             txt.touchedSection,
+            snapshot.session?.sessionId === ALL_SESSIONS_ID,
           ),
         );
       }
@@ -761,6 +835,7 @@ function makeMoveButton(label, nextStatus, task, snapshot) {
     callAppTool('workspace_radar_ui_task', {
       projectRoot: snapshot.projectRoot,
       sessionId: snapshot.session?.sessionId,
+      targetSessionId: task.sessionId,
       op: 'toggle',
       id: task.id,
       status: nextStatus,
@@ -842,6 +917,7 @@ function renderKanban(snapshot) {
           callAppTool('workspace_radar_ui_task', {
             projectRoot: snapshot.projectRoot,
             sessionId: snapshot.session?.sessionId,
+            targetSessionId: task.sessionId,
             op: 'delete',
             id: task.id,
           }),
@@ -856,6 +932,13 @@ function renderKanban(snapshot) {
 
         const tags = document.createElement('div');
         tags.className = 'kanban-tags';
+        if (snapshot.session?.sessionId === ALL_SESSIONS_ID && task.sessionId) {
+          const sTag = document.createElement('span');
+          sTag.className = 'session-tag';
+          sTag.textContent = task.sessionId.length > 10 ? task.sessionId.slice(0, 8) : task.sessionId;
+          sTag.title = task.sessionId;
+          tags.appendChild(sTag);
+        }
         for (const wsId of task.workspaces || []) {
           const chip = document.createElement('span');
           chip.className = 'ws-chip';

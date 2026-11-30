@@ -18,6 +18,7 @@ import {
 } from '../core/config.mjs';
 import { scanProjectWorkspaces } from '../core/scanner.mjs';
 import {
+  ALL_SESSIONS_ID,
   addTask,
   addWorkspaceFolder,
   completeAllTasks,
@@ -67,10 +68,11 @@ function loadUiHtml() {
 
 function formatSnapshotMarkdown(snapshot) {
   const { projectName, projectRoot, counts, session, workspaces } = snapshot;
+  const sessionLabel = session.sessionId === ALL_SESSIONS_ID ? 'All sessions' : session.sessionId;
   const lines = [
     `# Workspace Radar: ${projectName}`,
     `- Root: \`${projectRoot}\``,
-    `- Session: \`${session.sessionId}\` (${counts.touchedWorkspaces}/${counts.totalWorkspaces} workspaces touched, ${session.touchedFileCount} files, ${counts.dirtyWorkspaces} git dirty, ${counts.doneTasks}/${counts.totalTasks} tasks done)`,
+    `- Session: \`${sessionLabel}\` (${counts.touchedWorkspaces}/${counts.totalWorkspaces} workspaces touched, ${session.touchedFileCount} files, ${counts.dirtyWorkspaces} git dirty, ${counts.doneTasks}/${counts.totalTasks} tasks done)`,
   ];
 
   if (session.summary) {
@@ -244,6 +246,7 @@ const TOOL_DEFINITIONS = [
       properties: {
         projectRoot: { type: 'string' },
         sessionId: { type: 'string' },
+        targetSessionId: { type: 'string' },
         op: { type: 'string', enum: ['add', 'toggle', 'delete', 'complete_all'] },
         id: { type: 'string' },
         title: { type: 'string' },
@@ -504,6 +507,7 @@ export function createRadarServer({ dataDir }) {
         .object({
           projectRoot: z.string().min(1),
           sessionId: z.string().optional(),
+          targetSessionId: z.string().optional(),
           op: z.enum(['add', 'toggle', 'delete', 'complete_all']),
           id: z.string().optional(),
           title: z.string().optional(),
@@ -523,11 +527,15 @@ export function createRadarServer({ dataDir }) {
           dataDir,
         );
       } else if (parsed.op === 'toggle') {
-        snapshot = toggleTaskStatus(parsed.projectRoot, parsed.sessionId, parsed.id, parsed.status, dataDir);
+        snapshot = toggleTaskStatus(parsed.projectRoot, parsed.sessionId, parsed.id, parsed.status, dataDir, {
+          targetSessionId: parsed.targetSessionId,
+        });
       } else if (parsed.op === 'complete_all') {
         snapshot = completeAllTasks(parsed.projectRoot, parsed.sessionId, dataDir);
       } else {
-        snapshot = deleteTask(parsed.projectRoot, parsed.sessionId, parsed.id, dataDir);
+        snapshot = deleteTask(parsed.projectRoot, parsed.sessionId, parsed.id, dataDir, {
+          targetSessionId: parsed.targetSessionId,
+        });
       }
       return snapshotResponse(snapshot);
     }
