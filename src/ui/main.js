@@ -27,6 +27,11 @@ const UI_TEXT = {
     copy: '复制',
     copied: '已复制',
     copyLocalPath: '复制本地路径',
+    stateRunning: '运行中',
+    stateCompleted: '已完成',
+    stateIdle: '空闲',
+    syncedAt: (hms) => `已同步 ${hms}`,
+    completeAll: '全部完成',
     kpiWorkspaces: '工作区',
     kpiTouched: '本会话改动',
     kpiDirty: 'Git 未提交',
@@ -85,6 +90,11 @@ const UI_TEXT = {
     copy: 'Copy',
     copied: 'Copied',
     copyLocalPath: 'Copy local path',
+    stateRunning: 'Running',
+    stateCompleted: 'Completed',
+    stateIdle: 'Idle',
+    syncedAt: (hms) => `Synced ${hms}`,
+    completeAll: 'Complete all',
     kpiWorkspaces: 'Workspaces',
     kpiTouched: 'Session Touched',
     kpiDirty: 'Git Dirty',
@@ -172,6 +182,8 @@ const el = {
   refreshBtn: document.getElementById('refresh-btn'),
   projectPathBar: document.getElementById('project-path-bar'),
   projectPathText: document.getElementById('project-path-text'),
+  sessionStatePill: document.getElementById('session-state-pill'),
+  syncedTime: document.getElementById('synced-time'),
   copyProjectPathBtn: document.getElementById('copy-project-path-btn'),
   errorBanner: document.getElementById('error-banner'),
   metricsBar: document.getElementById('metrics-bar'),
@@ -190,6 +202,7 @@ const el = {
   workspacesList: document.getElementById('workspaces-list'),
   tasksSection: document.getElementById('tasks-section'),
   tasksHeading: document.getElementById('tasks-heading'),
+  completeAllBtn: document.getElementById('complete-all-btn'),
   tasksSummary: document.getElementById('tasks-summary'),
   kanbanBoard: document.getElementById('kanban-board'),
   addTaskForm: document.getElementById('add-task-form'),
@@ -726,7 +739,11 @@ function makeMoveButton(label, nextStatus, task, snapshot) {
 function renderKanban(snapshot) {
   const txt = t();
   const tasks = snapshot.session?.tasks || [];
-  el.tasksSummary.textContent = `${snapshot.counts?.doneTasks ?? 0}/${snapshot.counts?.totalTasks ?? 0}`;
+  const totalTasks = snapshot.counts?.totalTasks ?? 0;
+  const doneTasks = snapshot.counts?.doneTasks ?? 0;
+  el.tasksSummary.textContent = `${doneTasks}/${totalTasks}`;
+  el.completeAllBtn.textContent = txt.completeAll;
+  el.completeAllBtn.classList.toggle('hidden', totalTasks === 0 || doneTasks >= totalTasks);
   el.kanbanBoard.innerHTML = '';
 
   el.taskWsSelect.innerHTML = `<option value="">${escapeHtml(txt.anyWorkspace)}</option>`;
@@ -869,6 +886,22 @@ function render() {
   el.projectPathBar.classList.remove('hidden');
   el.projectPathText.textContent = snapshot.displayPath || snapshot.projectRoot;
   el.projectPathText.title = snapshot.projectRoot;
+
+  const runState = snapshot.session?.runState || 'idle';
+  const txt = t();
+  el.sessionStatePill.className = `badge ${runState === 'completed' ? 'badge-ok' : runState === 'running' ? 'badge-accent' : 'badge-muted'}`;
+  el.sessionStatePill.textContent =
+    runState === 'completed' ? txt.stateCompleted : runState === 'running' ? txt.stateRunning : txt.stateIdle;
+
+  if (snapshot.syncedAt) {
+    const dt = new Date(snapshot.syncedAt);
+    const pad = (n) => String(n).padStart(2, '0');
+    const hms = `${pad(dt.getHours())}:${pad(dt.getMinutes())}:${pad(dt.getSeconds())}`;
+    el.syncedTime.textContent = txt.syncedAt(hms);
+  } else {
+    el.syncedTime.textContent = '';
+  }
+
   el.metricsBar.classList.remove('hidden');
   el.controlsBar.classList.remove('hidden');
   el.workspacesSection.classList.remove('hidden');
@@ -910,6 +943,15 @@ el.copyProjectPathBtn.addEventListener('click', () => {
   if (state.snapshot?.projectRoot) {
     copyText(state.snapshot.projectRoot, el.copyProjectPathBtn);
   }
+});
+
+el.completeAllBtn.addEventListener('click', () => {
+  if (!state.snapshot?.projectRoot) return;
+  callAppTool('workspace_radar_ui_task', {
+    projectRoot: state.snapshot.projectRoot,
+    sessionId: state.snapshot.session?.sessionId,
+    op: 'complete_all',
+  });
 });
 
 el.refreshBtn.addEventListener('click', () =>

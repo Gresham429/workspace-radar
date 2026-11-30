@@ -129,6 +129,27 @@ test('MCP server exposes UI resource, tools, and workspace/task operations over 
     });
     assert.equal(prefsRes.structuredContent.lang, 'en');
     assert.match(prefsRes.structuredContent.session.tasks[0].titleZh, /看板/);
+
+    const syncPending = await rpc.request('tools/call', {
+      name: 'workspace_radar_sync_plan',
+      arguments: {
+        projectRoot,
+        sessionId: 'sess-mcp',
+        replaceTasks: true,
+        tasks: [
+          { title: 'Task A', status: 'todo', workspaces: ['packages/web'] },
+          { title: 'Task B', status: 'in_progress', workspaces: ['packages/api'] },
+        ],
+      },
+    });
+    assert.equal(syncPending.structuredContent.counts.doneTasks, 0);
+
+    const completeAllRes = await rpc.request('tools/call', {
+      name: 'workspace_radar_ui_task',
+      arguments: { projectRoot, sessionId: 'sess-mcp', op: 'complete_all' },
+    });
+    assert.equal(completeAllRes.structuredContent.counts.doneTasks, 2);
+    assert.equal(completeAllRes.structuredContent.counts.totalTasks, 2);
   } finally {
     proc.kill();
     fs.rmSync(projectRoot, { recursive: true, force: true });

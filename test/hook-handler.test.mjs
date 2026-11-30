@@ -5,6 +5,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
 import { handleHookEvent } from '../src/core/hook-handler.mjs';
+import { extractStructuredSessionActivity } from '../src/core/session-sync.mjs';
 import { backfillSessionFromTranscript, getProjectSnapshot, resolveDefaultProject } from '../src/core/tracker.mjs';
 
 function makeTempDir(prefix) {
@@ -276,6 +277,86 @@ test('parses JSON-stringified steps and backfills prior transcript activity with
     assert.equal(rawSaved.includes('SECRET_USER_PROMPT_MUST_NOT_LEAK'), false);
     assert.equal(rawSaved.includes('SECRET_MODEL_MUST_NOT_LEAK'), false);
     assert.equal(rawSaved.includes(transcriptPath), false);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(dataDir, { recursive: true, force: true });
+    fs.rmSync(transcriptDir, { recursive: true, force: true });
+  }
+});
+
+test('reconciles stale tasks after exit_plan_mode + turn completion and handles Stop hook', () => {
+  const root = makeTempDir('workspace-radar-reconcile-');
+  const dataDir = makeTempDir('workspace-radar-reconcile-data-');
+  const transcriptDir = makeTempDir('workspace-radar-reconcile-log-');
+  try {
+    fs.mkdirSync(path.join(root, 'sections'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'tables'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'sections/mot.tex'), 'x\n');
+    fs.writeFileSync(path.join(root, 'tables/prof.tex'), 'y\n');
+
+    const transcriptPath = path.join(transcriptDir, 'transcript.jsonl');
+    const runningLines = [
+      JSON.stringify({
+        type: 'PLANNER_RESPONSE',
+        status: 'DONE',
+        tool_calls: [
+          {
+            name: 'update_steps',
+            args: {
+              steps: JSON.stringify([
+                { title: 'Bootstrap V100', status: 'done' },
+                { title: 'Run 9 profiles', status: 'in_progress' },
+                { title: 'Destroy ECS', status: 'pending' },
+              ]),
+            },
+          },
+        ],
+      }),
+      JSON.stringify({
+        type: 'PLANNER_RESPONSE',
+        status: 'DONE',
+        tool_calls: [{ name: 'exit_plan_mode', args: {} }],
+      }),
+      JSON.stringify({
+        type: 'PLANNER_RESPONSE',
+        status: 'DONE',
+        tool_calls: [
+          { name: 'update_focus', args: { focus: JSON.stringify('Update motivation and profiling tables') } },
+          { name: 'edit_file', args: { Path: JSON.stringify(path.join(root, 'sections/mot.tex')) } },
+          { name: 'edit_file', args: { Path: JSON.stringify(path.join(root, 'tables/prof.tex')) } },
+        ],
+      }),
+    ];
+    fs.writeFileSync(transcriptPath, `${runningLines.join('\n')}\n`);
+
+    const whileRunning = extractStructuredSessionActivity(transcriptPath, root);
+    assert.equal(whileRunning.runState, 'running');
+    assert.equal(whileRunning.tasks[1].status, 'in_progress');
+    assert.equal(whileRunning.tasks[2].status, 'todo');
+
+    const completedLines = [
+      ...runningLines,
+      JSON.stringify({ type: 'PLANNER_RESPONSE', status: 'DONE', tool_calls: [] }),
+    ];
+    fs.writeFileSync(transcriptPath, `${completedLines.join('\n')}\n`);
+
+    const stopRes = handleHookEvent(
+      {
+        conversationId: 'conv-stop-1234',
+        workspacePaths: [root],
+        hookEventName: 'Stop',
+        transcriptPath,
+      },
+      dataDir,
+    );
+    assert.equal(stopRes.handled, true);
+    assert.equal(stopRes.eventName, 'Stop');
+
+    const snap = getProjectSnapshot(root, 'conv-stop-1234', dataDir);
+    assert.equal(snap.session.runState, 'completed');
+    assert.equal(snap.counts.totalTasks, 4);
+    assert.equal(snap.counts.doneTasks, 4);
+    assert.deepEqual(snap.session.tasks[3].workspaces, ['sections', 'tables']);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
     fs.rmSync(dataDir, { recursive: true, force: true });

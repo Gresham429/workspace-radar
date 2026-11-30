@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { scanProjectWorkspaces } from './scanner.mjs';
+import { mapFileToWorkspace, scanProjectWorkspaces } from './scanner.mjs';
 
 export const FILE_PATH_KEYS = [
   'Path',
@@ -221,16 +221,24 @@ export function extractStructuredSessionActivity(transcriptPath, projectRoot) {
 
   let latestTasks = null;
   let latestFocus = '';
+  let lastStepLine = -1;
+  let lastPlanExitLine = -1;
+  let lastFocusLine = -1;
+  let postStepToolCount = 0;
+  let lastRow = null;
   const files = [];
+  const postPlanFiles = [];
 
-  for (const line of lines) {
-    if (!line || !line.includes('"tool_calls"')) continue;
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (!line || !line.trim()) continue;
     let row;
     try {
       row = JSON.parse(line);
     } catch {
       continue;
     }
+    lastRow = row;
     const calls = Array.isArray(row?.tool_calls) ? row.tool_calls : [];
     for (const tc of calls) {
       const name = String(tc?.name || '').trim().toLowerCase();
@@ -239,19 +247,71 @@ export function extractStructuredSessionActivity(transcriptPath, projectRoot) {
 
       if (STEP_TOOLS.has(name)) {
         const parsedTasks = extractTasksFromArgs(args, resolvedRoot, workspaces);
-        if (parsedTasks) latestTasks = parsedTasks;
+        if (parsedTasks) {
+          latestTasks = parsedTasks;
+          lastStepLine = i;
+          postStepToolCount = 0;
+        }
+      } else if (name === 'exit_plan_mode') {
+        lastPlanExitLine = i;
+        postPlanFiles.length = 0;
       } else if (FOCUS_TOOLS.has(name)) {
         const focus = extractFocusFromArgs(args);
-        if (focus) latestFocus = focus;
+        if (focus) {
+          latestFocus = focus;
+          lastFocusLine = i;
+        }
+        if (lastStepLine !== -1) postStepToolCount += 1;
       } else {
+        if (lastStepLine !== -1) postStepToolCount += 1;
         const touched = extractFilePathsFromArgs(name, args);
         for (const item of touched) {
           const abs = path.isAbsolute(item.path) ? path.resolve(item.path) : path.resolve(resolvedRoot, item.path);
           if (abs === resolvedRoot || abs.startsWith(resolvedRoot + path.sep)) {
-            files.push({ path: abs, action: item.action });
+            const entry = { path: abs, action: item.action };
+            files.push(entry);
+            if (i > lastPlanExitLine || i > lastStepLine) {
+              postPlanFiles.push(entry);
+            }
           }
         }
       }
+    }
+  }
+
+  const turnCompleted = Boolean(
+    lastRow &&
+      lastRow.type === 'PLANNER_RESPONSE' &&
+      lastRow.status === 'DONE' &&
+      (!Array.isArray(lastRow.tool_calls) || lastRow.tool_calls.length === 0),
+  );
+
+  if (Array.isArray(latestTasks) && latestTasks.length > 0 && turnCompleted) {
+    if (lastPlanExitLine > lastStepLine) {
+      latestTasks = latestTasks.map((t) => ({ ...t, status: 'done' }));
+      if (latestFocus && lastFocusLine >= lastPlanExitLine) {
+        const alreadyListed = latestTasks.some(
+          (t) => t.title.toLowerCase() === latestFocus.toLowerCase(),
+        );
+        if (!alreadyListed) {
+          const fileWs = Array.from(
+            new Set(
+              postPlanFiles
+                .map((f) => mapFileToWorkspace(resolvedRoot, f.path, workspaces))
+                .filter((id) => id !== '.'),
+            ),
+          );
+          latestTasks.push({
+            title: latestFocus,
+            status: 'done',
+            workspaces: fileWs.length > 0 ? fileWs : inferTaskWorkspaces(latestFocus, workspaces),
+          });
+        }
+      }
+    } else if (postStepToolCount >= 2) {
+      latestTasks = latestTasks.map((t) =>
+        t.status === 'in_progress' ? { ...t, status: 'done' } : t,
+      );
     }
   }
 
@@ -260,5 +320,6 @@ export function extractStructuredSessionActivity(transcriptPath, projectRoot) {
     tasks: latestTasks,
     focus: latestFocus,
     files,
+    runState: turnCompleted ? 'completed' : 'running',
   };
 }

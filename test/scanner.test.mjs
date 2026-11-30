@@ -115,3 +115,25 @@ test('infers role-aware folder descriptions and local displayPath when README is
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('does not double-count dirty files owned by child workspaces in Root', () => {
+  const root = makeTempDir('workspace-radar-rootdedup-');
+  try {
+    execFileSync('git', ['init', '-b', 'main'], { cwd: root, stdio: 'ignore' });
+    fs.mkdirSync(path.join(root, 'sections'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'tables'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'sections/a.tex'), 'sec\n');
+    fs.writeFileSync(path.join(root, 'tables/t.tex'), 'tbl\n');
+
+    const scan = scanProjectWorkspaces(root);
+    const rootWs = scan.workspaces.find((w) => w.id === '.');
+    const secs = scan.workspaces.find((w) => w.id === 'sections');
+    const tbls = scan.workspaces.find((w) => w.id === 'tables');
+
+    assert.equal(secs.git.dirtyCount, 1);
+    assert.equal(tbls.git.dirtyCount, 1);
+    assert.equal(rootWs.git.dirtyCount, 0);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

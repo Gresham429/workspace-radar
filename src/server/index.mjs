@@ -18,6 +18,7 @@ import {
 import { scanProjectWorkspaces } from '../core/scanner.mjs';
 import {
   addTask,
+  completeAllTasks,
   deleteTask,
   getPreferences,
   getProjectSnapshot,
@@ -238,7 +239,7 @@ const TOOL_DEFINITIONS = [
       properties: {
         projectRoot: { type: 'string' },
         sessionId: { type: 'string' },
-        op: { type: 'string', enum: ['add', 'toggle', 'delete'] },
+        op: { type: 'string', enum: ['add', 'toggle', 'delete', 'complete_all'] },
         id: { type: 'string' },
         title: { type: 'string' },
         status: { type: 'string', enum: ['done', 'in_progress', 'todo'] },
@@ -368,7 +369,8 @@ export function createRadarServer({ dataDir }) {
     if (name === 'workspace_radar_open' || name === 'workspace_radar_scan' || name === 'workspace_radar_ui_refresh') {
       const projectRoot = resolveTargetProject(args.projectRoot, dataDir);
       if (!projectRoot) return emptySnapshotResponse(dataDir);
-      const snapshot = getProjectSnapshot(projectRoot, args.sessionId, dataDir);
+      const force = name === 'workspace_radar_ui_refresh' || name === 'workspace_radar_open';
+      const snapshot = getProjectSnapshot(projectRoot, args.sessionId, dataDir, { force });
       return snapshotResponse(snapshot);
     }
 
@@ -480,7 +482,7 @@ export function createRadarServer({ dataDir }) {
         .object({
           projectRoot: z.string().min(1),
           sessionId: z.string().optional(),
-          op: z.enum(['add', 'toggle', 'delete']),
+          op: z.enum(['add', 'toggle', 'delete', 'complete_all']),
           id: z.string().optional(),
           title: z.string().optional(),
           status: z.enum(['done', 'in_progress', 'todo']).optional(),
@@ -500,6 +502,8 @@ export function createRadarServer({ dataDir }) {
         );
       } else if (parsed.op === 'toggle') {
         snapshot = toggleTaskStatus(parsed.projectRoot, parsed.sessionId, parsed.id, parsed.status, dataDir);
+      } else if (parsed.op === 'complete_all') {
+        snapshot = completeAllTasks(parsed.projectRoot, parsed.sessionId, dataDir);
       } else {
         snapshot = deleteTask(parsed.projectRoot, parsed.sessionId, parsed.id, dataDir);
       }

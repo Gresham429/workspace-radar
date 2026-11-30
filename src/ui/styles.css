@@ -236,6 +236,19 @@ body {
   white-space: nowrap;
 }
 
+.synced-time {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--fg-3);
+  white-space: nowrap;
+}
+
+.section-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .path-drawer {
   display: flex;
   gap: 6px;

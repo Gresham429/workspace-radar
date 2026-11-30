@@ -25,6 +25,13 @@
           }
         ]
       }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "./bin/workspace-radar-hook",
+        "timeout": 5
+      }
     ]
   }
 }

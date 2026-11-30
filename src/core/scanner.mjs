@@ -416,6 +416,21 @@ export function scanProjectWorkspaces(projectRoot) {
     });
   }
 
+  // Deduplicate Root (.) git dirty files so it does not double-count files owned by child workspaces
+  const rootWs = workspaces.find((w) => w.id === '.');
+  if (rootWs && Array.isArray(rootWs.git?.modifiedFiles) && rootWs.git.modifiedFiles.length > 0) {
+    const rootOnly = rootWs.git.modifiedFiles.filter(
+      (f) => mapFileToWorkspace(resolvedRoot, f.absPath, workspaces) === '.',
+    );
+    rootWs.git = {
+      ...rootWs.git,
+      modifiedFiles: rootOnly,
+      dirtyCount: rootOnly.length,
+      stagedCount: rootOnly.filter((f) => f.status && f.status !== '??' && f.status !== 'M' && f.status !== 'A' && f.status !== 'D').length,
+      untrackedCount: rootOnly.filter((f) => f.status === '??').length,
+    };
+  }
+
   // Sort: pinned first, then non-root alphabetically, root last
   workspaces.sort((a, b) => {
     if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;

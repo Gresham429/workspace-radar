@@ -350,6 +350,23 @@ export function deleteTask(projectRoot, sessionId, taskId, dataDirInput) {
   return getProjectSnapshot(resolvedRoot, session.sessionId, dataDir);
 }
 
+export function completeAllTasks(projectRoot, sessionId, dataDirInput) {
+  const dataDir = resolveDataDir(dataDirInput);
+  const resolvedRoot = path.resolve(projectRoot);
+  const state = loadProjectState(dataDir, resolvedRoot);
+  const session = ensureSession(state, sessionId);
+  const now = new Date().toISOString();
+  session.tasks = (session.tasks || []).map((t) => ({
+    ...t,
+    status: 'done',
+    updatedAt: now,
+  }));
+  session.manualTaskEditAt = Date.now();
+  session.updatedAt = now;
+  saveProjectState(dataDir, resolvedRoot, state);
+  return getProjectSnapshot(resolvedRoot, session.sessionId, dataDir);
+}
+
 export function listRecentProjects(dataDirInput) {
   const dataDir = resolveDataDir(dataDirInput);
   const index = readJsonSafe(indexFilePath(dataDir), { recentProjects: [] });
@@ -389,11 +406,13 @@ export function backfillSessionFromTranscript(
   sessionId,
   explicitTranscriptPath,
   dataDirInput,
+  options = {},
 ) {
   if (!projectRoot || !sessionId || sessionId === 'default') return false;
   const transcriptPath = resolveSessionTranscriptPath(sessionId, explicitTranscriptPath);
   if (!transcriptPath) return false;
 
+  const force = Boolean(options?.force);
   const dataDir = resolveDataDir(dataDirInput);
   const resolvedRoot = path.resolve(projectRoot);
   const state = loadProjectState(dataDir, resolvedRoot);
@@ -406,7 +425,7 @@ export function backfillSessionFromTranscript(
   } catch {
     return false;
   }
-  if (stat.mtimeMs <= lastSyncedMtimeMs) {
+  if (!force && stat.mtimeMs <= lastSyncedMtimeMs) {
     return false;
   }
 
@@ -438,9 +457,16 @@ export function backfillSessionFromTranscript(
   if (activity.focus) {
     session.summary = activity.focus;
   }
+  if (activity.runState) {
+    session.runState = activity.runState;
+  }
 
   const manualEditAt = session.manualTaskEditAt || 0;
-  if (Array.isArray(activity.tasks) && activity.tasks.length > 0 && activity.mtimeMs > manualEditAt) {
+  if (
+    Array.isArray(activity.tasks) &&
+    activity.tasks.length > 0 &&
+    (activity.mtimeMs > manualEditAt || session.tasks.length === 0)
+  ) {
     session.tasks = activity.tasks.map((t) => ({
       id: makeTaskId(),
       title: t.title,
@@ -459,13 +485,13 @@ export function backfillSessionFromTranscript(
 /**
  * Build the combined workspace + current-session change + task snapshot.
  */
-export function getProjectSnapshot(projectRoot, sessionId, dataDirInput) {
+export function getProjectSnapshot(projectRoot, sessionId, dataDirInput, options = {}) {
   const dataDir = resolveDataDir(dataDirInput);
   const resolvedRoot = path.resolve(projectRoot);
   const preState = loadProjectState(dataDir, resolvedRoot);
   const effectiveSessionId = sessionId || preState.activeSessionId || 'default';
 
-  backfillSessionFromTranscript(resolvedRoot, effectiveSessionId, null, dataDir);
+  backfillSessionFromTranscript(resolvedRoot, effectiveSessionId, null, dataDir, options);
 
   const scan = scanProjectWorkspaces(resolvedRoot);
   const state = loadProjectState(dataDir, resolvedRoot);
@@ -565,6 +591,7 @@ export function getProjectSnapshot(projectRoot, sessionId, dataDirInput) {
 
   return {
     lang: prefs.lang,
+    syncedAt: new Date().toISOString(),
     projectRoot: scan.projectRoot,
     displayPath: scan.displayPath,
     projectName: scan.projectName,
@@ -575,6 +602,7 @@ export function getProjectSnapshot(projectRoot, sessionId, dataDirInput) {
       sessionId: effectiveSessionId,
       startedAt: session.startedAt,
       updatedAt: session.updatedAt,
+      runState: session.runState || (effectiveSessionId === 'default' ? 'idle' : 'running'),
       summary: rawSummary,
       summaryZh,
       summaryEn,

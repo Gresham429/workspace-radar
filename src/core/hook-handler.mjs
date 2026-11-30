@@ -126,7 +126,7 @@ function collectModifiedFilesFromGit(projectRoot) {
 export function handleHookEvent(rawPayload, dataDirInput) {
   const normalized = normalizeHookPayload(rawPayload);
 
-  if (normalized.eventName === 'SessionStart' || normalized.eventName === 'PreInvocation') {
+  if (normalized.eventName === 'SessionStart' || normalized.eventName === 'PreInvocation' || normalized.eventName === 'Stop') {
     const projectRoot = resolveProjectRoot(normalized.rawPayload);
     if (!projectRoot) {
       return { handled: false };
@@ -137,6 +137,7 @@ export function handleHookEvent(rawPayload, dataDirInput) {
       normalized.sessionId,
       normalized.rawPayload.transcriptPath,
       dataDirInput,
+      { force: normalized.eventName === 'Stop' },
     );
     return { handled: true, eventName: normalized.eventName };
   }

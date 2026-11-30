@@ -51,6 +51,8 @@
           </svg>
         </span>
         <code id="project-path-text" class="project-path-text"></code>
+        <span id="session-state-pill" class="badge badge-muted hidden"></span>
+        <span id="synced-time" class="synced-time"></span>
         <button id="copy-project-path-btn" type="button" class="mini-btn" title="Copy local path">Copy</button>
       </div>
 
@@ -95,7 +97,10 @@
         <section id="tasks-section" class="section hidden">
           <div class="section-head">
             <h3 id="tasks-heading">Progress Kanban</h3>
-            <span id="tasks-summary" class="badge badge-muted">0/0</span>
+            <div class="section-head-actions">
+              <button id="complete-all-btn" type="button" class="mini-btn hidden">Complete all</button>
+              <span id="tasks-summary" class="badge badge-muted">0/0</span>
+            </div>
           </div>
           <div id="kanban-board" class="kanban-board"></div>
           <form id="add-task-form" class="add-task-form">
