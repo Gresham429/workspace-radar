@@ -743,7 +743,8 @@ body {
   border-top: 3px solid var(--lane-hue);
   border-radius: 9px;
   padding: 8px;
-  min-height: 92px;
+  height: 280px;
+  overflow: hidden;
 }
 
 .kanban-col.lane-doing { --lane-hue: var(--hue-sky); }
@@ -756,6 +757,7 @@ body {
   justify-content: space-between;
   padding: 0 2px 5px;
   border-bottom: 1px solid color-mix(in srgb, var(--lane-hue) 18%, var(--border-2));
+  flex-shrink: 0;
 }
 
 .kanban-col-title {
@@ -787,11 +789,31 @@ body {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 3px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-1) transparent;
+}
+
+.kanban-cards::-webkit-scrollbar {
+  width: 5px;
+}
+
+.kanban-cards::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.kanban-cards::-webkit-scrollbar-thumb {
+  background: var(--border-1);
+  border-radius: 999px;
 }
 
 .kanban-card {
   display: flex;
   flex-direction: column;
+  flex-shrink: 0;
   gap: 6px;
   padding: 7px 9px;
   border-radius: 7px;
@@ -951,6 +973,11 @@ body {
 @media (max-width: 639px) {
   .kanban-board {
     grid-template-columns: 1fr;
+  }
+
+  .kanban-col {
+    height: auto;
+    max-height: 210px;
   }
 }
 
